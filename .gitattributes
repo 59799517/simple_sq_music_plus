@@ -1,0 +1,2 @@
+# shell 脚本必须 LF：容器里是 dash，CRLF 会在 set -u 那行报 Illegal option -
+src/main/resources/apple/*.sh text eol=lf
