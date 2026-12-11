@@ -23,7 +23,7 @@ Simple SQ Music Plus 是一个功能强大的音乐下载和管理工具，支�
 
 ##### x86_64 / AMD64 架构（大多数 PC 和服务器）
 
-创建 `docker-compose.yml` 文件：
+创建 `../../../../docker-compose-test.yml` 文件：
 
 ```yaml
 version: '3.8'
@@ -1122,6 +1122,113 @@ docker-compose -f docker-compose-arm.yml restart
 - 链接可能有有效期限制,请及时使用
 - 部分高音质可能需要VIP权限
 - 具体音质类型请参考“音质类型模块”
+
+---
+
+##### 2.10 Apple 歌曲音质探测
+**接口地址**: `/api/plug/apple/stream/qualities`  
+**请求方式**: GET  
+**是否需要登录**: 是  
+**接口描述**: 查一首歌在 Apple 清单里**实际存在**的音频流，以及各自的编码器、采样率、位深、声道。
+
+与搜索结果的 `brTypes` 的区别：`brTypes` 是把清单映射成档位（够 UI 选），alac 两档同名、AAC 三档只看编码器名；本接口会拉每条流的 `EXT-X-MAP` init 头部，读 alac magic cookie 和 AAC 的 esds/AudioSpecificConfig，所以能给出 `24bit/96kHz` 这种确切值。每首歌约 2×N 次 CDN 请求（N=音频流数，一般 3~5），只适合详情页/排障，不要放进搜索列表。
+
+**请求参数**:
+
+| 参数名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| adamId | string | 是 | Apple 歌曲 ID |
+
+**响应参数**:
+```json
+{
+    "code": 200,
+    "msg": "成功",
+    "data": {
+        "adamId": "535739349",
+        "playlistSource": "/m3u8",
+        "masterUrl": "https://aod-ssl.itunes.apple.com/.../mzaf_xxx.m3u8",
+        "brTypes": ["apple_aac_he_64", "apple_aac_128", "apple_aac_256", "apple_alac_hires_6000"],
+        "qualities": [
+            {
+                "qualityId": "apple_alac_hires_6000",
+                "quality": "alac-hires",
+                "bit": 6000,
+                "codec": "alac",
+                "codecHint": "alac",
+                "bandwidth": 6000000,
+                "sampleRate": 96000,
+                "bitDepth": 24,
+                "channels": 2,
+                "lossless": true,
+                "sbr": false,
+                "baseSampleRate": null,
+                "mediaPlaylistUrl": "https://.../a.m3u8",
+                "initUrl": "https://.../init.mp4",
+                "note": null
+            }
+        ],
+        "summary": {
+            "maxQualityId": "apple_alac_hires_6000",
+            "maxSampleRate": 96000,
+            "maxBitDepth": 24,
+            "lossless": true,
+            "hiRes": true,
+            "atmos": false,
+            "display": "高解析无损 24bit/96kHz"
+        },
+        "notes": []
+    }
+}
+```
+
+| 字段名 | 类型 | 说明 |
+| --- | --- | --- |
+| brTypes | array | 支持的档位 id，和搜索接口同一套值 |
+| qualities[].codec | string | 编码器：alac/aac/aac-he/atmos，来自 init 段，最准 |
+| qualities[].codecHint | string | 清单 AUDIO/CODECS 给的线索，init 读不到时兜底 |
+| qualities[].bandwidth | long | 清单 BANDWIDTH（bit/s）；全景声取 dec3 里的 data_rate |
+| qualities[].sampleRate | integer | 采样率 Hz；HE-AAC 已按 SBR 翻倍，全景声给不出（写在码流里） |
+| qualities[].baseSampleRate | integer | HE-AAC 的核心采样率 |
+| qualities[].bitDepth | integer | 位深，只有 alac 有 |
+| qualities[].channels | integer | 声道数 |
+| summary.display | string | 给前端直接显示的一句话 |
+
+**注意事项**:
+- 结果按 adamId 缓存 10 分钟
+- alac 的 `sampleRate > 48000` 才算高解析无损（`apple_alac_hires_6000`），否则是普通无损
+- 全景声（E-AC-3）的采样率在码流里，接口只给码率和声道，`note` 里会写明
+
+---
+
+##### 2.11 Apple 下载落盘格式（m4a / flac / mp3）
+**目的**: apple 下回来的原始容器永远是 m4a（ALAC 或 AAC），想要 flac/mp3 由下载流程转码。两块配置决定结果：
+
+| 配置 key | 默认 | 说明 |
+| --- | --- | --- |
+| `plug.apple.download.keepmode` | `transcoded` | `both` 原始+转码都留；`original` 不转码只留 m4a；`transcoded` 只留转码产物 |
+| `plug.apple.download.transcode` | `auto` | `auto` 按源编码器选；`none` 不转码；`flac` / `mp3` 强制 |
+
+`keepmode=original` 或 `transcode=none` 时一律落 m4a；其余情况按 `transcode` 决定：
+
+| 源编码器 | auto | flac | mp3 |
+| --- | --- | --- | --- |
+| alac（无损 / 高解析） | flac | flac | mp3（320k） |
+| aac 系（HE-AAC 64 / AAC 128 / 256 / 空间音频下混） | mp3 | flac（"假无损"，只换兼容性） | mp3 |
+| ac3 / atmos（多声道） | flac（5.1/7.1 保留，Atmos 对象层会丢） | flac | mp3（强制降 2 声道） |
+
+**「已存在不下载」怎么判**（`system.file.exist.not.download=true` 时生效）:
+- 按**配置算出来的最终格式**判，不是只看 `.m4a`。配置要 flac 时，目录里那份历史 m4a 不算"已下载"
+- 文件本身要能被认成正常音频：m4a 走 box 解析（必须有 moov、stsd 不能是 `enca`），flac 看 `fLaC` 魔数，mp3 看 `ID3` / 帧同步；只是存在但结构坏了会重新下
+
+**已经有 m4a、后来才改成 flac/mp3**: 下载流程会直接用本地 ffmpeg 换壳（`ALAC→FLAC` 无损、`AAC→MP3` 320k），不再重新拉分片解密；编码器从 m4a 的 `stsd` 反推。原 m4a 会保留，不做删除。
+
+**历史配置迁移**: 旧版本 `keepmode` 默认是 `original`（等于不转码），新默认改为 `transcoded`。库里值为 `original` 且没有迁移标记（`plug.apple.download.format.migrated`）时，启动会一次性改成 `transcoded` 并打日志；想让某台机器继续出 m4a，改设置页「仅原始文件（不转码）」即可，之后不会再被迁移覆盖。
+
+**注意事项**:
+- 转码失败不会让整单失败，会退回 m4a 并 `warn` 日志（日志里有 ffmpeg 退出码与命令）
+- flac/mp3 由 ffmpeg 生成，标签与封面仍由框架统一写（`Mp3FileWriter` / `FlacFileWriter`）
+- mp3 是有损目标：有损源（AAC）转 mp3 属于二次编码，介意就用 `auto` 的 alac→flac 那条，或 `keepmode=original`
 
 ---
 

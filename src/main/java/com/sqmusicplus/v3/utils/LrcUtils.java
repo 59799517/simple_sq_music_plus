@@ -407,88 +407,73 @@ public class LrcUtils {
 
     /**
      * 将TTML时间格式转换为double数值（秒）
-     * @param ttmlTime TTML时间字符串
+     * <p>TTML 的 clock time 允许省略高位，Apple 的歌词就是这样混着给的：
+     * {@code 27.549}（不足 1 分钟，直接是秒）、{@code 1:01.308}（分:秒.毫秒）、
+     * {@code 1:01:01.308}（时:分:秒.毫秒）。老代码一律按「第一段是小时」解析，
+     * 于是 {@code 1:01.308} 被算成 1 小时 1 分 308 秒，整首歌从第 1 分钟起时间轴全错。</p>
+     *
+     * @param ttmlTime TTML 时间字符串
      * @return 时间（秒）
      */
     private static double convertTtmlTimeToDouble(String ttmlTime) {
+        if (ttmlTime == null) {
+            return 0.0;
+        }
         try {
-            // 处理格式: 00:01:01.123 (小时:分钟:秒.毫秒)
-            if (ttmlTime.contains(":")) {
-                String[] parts = ttmlTime.split("[:.]");
-                if (parts.length >= 3) {
-                    int hours = Integer.parseInt(parts[0]);
-                    int minutes = Integer.parseInt(parts[1]);
-                    int seconds = Integer.parseInt(parts[2]);
-                    int milliseconds = 0;
-
-                    // 如果有毫秒部分
-                    if (parts.length >= 4) {
-                        milliseconds = Integer.parseInt(parts[3]);
-                    }
-
-                    // 转换为总秒数
-                    return hours * 3600 + minutes * 60 + seconds + milliseconds / 1000.0;
-                }
+            String time = ttmlTime.trim();
+            if (time.isEmpty()) {
+                return 0.0;
             }
-            // 处理格式: 61.123s 或 61.123
-            else {
-                String timeStr = ttmlTime.replace("s", ""); // 移除可能的's'后缀
-                return Double.parseDouble(timeStr);
+            // 偏移量后缀：h / ms / s
+            if (time.endsWith("h")) {
+                return Double.parseDouble(time.substring(0, time.length() - 1)) * 3600;
             }
+            if (time.endsWith("ms")) {
+                return Double.parseDouble(time.substring(0, time.length() - 2)) / 1000;
+            }
+            if (time.endsWith("s")) {
+                return Double.parseDouble(time.substring(0, time.length() - 1));
+            }
+            // 纯秒数
+            if (!time.contains(":")) {
+                return Double.parseDouble(time);
+            }
+            // 时钟格式：从高位往低位乘 60 累加，2 段就是 mm:ss，3 段就是 hh:mm:ss
+            double totalSeconds = 0;
+            for (String part : time.split(":")) {
+                totalSeconds = totalSeconds * 60 + Double.parseDouble(part.trim());
+            }
+            return totalSeconds;
         } catch (Exception e) {
             return 0.0;
         }
-        return 0.0;
     }
 
     /**
      * 将TTML时间格式转换为LRC时间格式
-     * TTML格式: 00:01:01.123 或 61.123s
-     * LRC格式: 01:01.12
+     * TTML格式: 27.549 / 1:01.308 / 00:01:01.308 或 61.123s
+     * LRC格式: 00:27.54
      * @param ttmlTime TTML时间字符串
      * @return LRC时间字符串
      */
     private static String convertTtmlTimeToLrcTime(String ttmlTime) {
-        try {
-            // 处理格式: 00:01:01.123 (小时:分钟:秒.毫秒)
-            if (ttmlTime.contains(":")) {
-                String[] parts = ttmlTime.split("[:.]");
-                if (parts.length >= 3) {
-                    int hours = Integer.parseInt(parts[0]);
-                    int minutes = Integer.parseInt(parts[1]);
-                    int seconds = Integer.parseInt(parts[2]);
-                    int milliseconds = 0;
-
-                    // 如果有毫秒部分
-                    if (parts.length >= 4) {
-                        milliseconds = Integer.parseInt(parts[3]);
-                    }
-
-                    // 转换为总秒数
-                    int totalSeconds = hours * 3600 + minutes * 60 + seconds;
-                    // 只保留前两位毫秒数
-                    int centiseconds = milliseconds / 10;
-
-                    return String.format("%02d:%02d.%02d",
-                            totalSeconds / 60, totalSeconds % 60, centiseconds);
-                }
-            }
-            // 处理格式: 61.123s 或 61.123
-            else {
-                String timeStr = ttmlTime.replace("s", ""); // 移除可能的's'后缀
-                double totalSeconds = Double.parseDouble(timeStr);
-
-                int minutes = (int) (totalSeconds / 60);
-                int seconds = (int) (totalSeconds % 60);
-                int centiseconds = (int) ((totalSeconds * 100) % 100);
-
-                return String.format("%02d:%02d.%02d", minutes, seconds, centiseconds);
-            }
-        } catch (Exception e) {
-            // 如果转换失败，返回默认时间
-            return "00:00.00";
+        double totalSeconds = convertTtmlTimeToDouble(ttmlTime);
+        if (totalSeconds < 0) {
+            totalSeconds = 0;
         }
-        return "00:00.00";
+        int minutes = (int) (totalSeconds / 60);
+        int seconds = (int) (totalSeconds - minutes * 60);
+        // LRC 只到厘秒，四舍五入后要处理 99.6 -> 进位
+        int centiseconds = (int) Math.round((totalSeconds - minutes * 60 - seconds) * 100);
+        if (centiseconds >= 100) {
+            centiseconds -= 100;
+            seconds++;
+            if (seconds >= 60) {
+                seconds -= 60;
+                minutes++;
+            }
+        }
+        return String.format("%02d:%02d.%02d", minutes, seconds, centiseconds);
     }
 
 

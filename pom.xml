@@ -24,6 +24,9 @@
         <jcommander.version>1.82</jcommander.version>
         <commons.collections.version>3.2.2</commons.collections.version>
         <javacv.version>1.5.9</javacv.version>
+        <!-- 与 javacv 1.5.9 配套的 javacpp / ffmpeg presets 版本 -->
+        <javacpp.version>1.5.9</javacpp.version>
+        <ffmpeg.version>6.0-1.5.9</ffmpeg.version>
         <skipTests>true</skipTests>
         <node.version>v22.14.0</node.version>
     </properties>
@@ -178,18 +181,77 @@
         </dependency>
 
         <!--音乐标签工具-->
-        <!-- JAVE - 注意：jave-all-deps 的 FFmpeg 可能缺少某些编解码器 -->
+        <!-- ====================================================================
+             FFmpeg 原生库：只保留 linux-x86_64 与 windows-x86_64
+             ====================================================================
+             jave-all-deps / javacv-platform 会把 所有平台 的原生库一起打进产物
+             （windows / ios / android / macos / linux-arm / linux-ppc64le …），
+             jar 因此涨到 1.2GB，做 NAS/服务器镜像时传输很慢。
+             这里改成显式引入需要的分类构件：
+               jave-core                      JAVE 的 Java API
+               jave-nativebin-linux64/win64   JAVE 自带的 ffmpeg 可执行文件
+               javacv                         JavaCV 的 Java API
+               javacpp + ffmpeg (classifier)  Linux / Windows 的 .so / .dll
+             以后需要别的平台（mac、arm 等）时，把下面备份的原始依赖恢复即可。
+             ==================================================================== -->
+        <!-- 原始依赖（全平台，备份保留，勿删）：
         <dependency>
             <groupId>ws.schild</groupId>
             <artifactId>jave-all-deps</artifactId>
             <version>${jave-all-deps.version}</version>
         </dependency>
-        
-        <!-- JavaCV FFmpeg（完整版，包含所有编解码器） -->
         <dependency>
             <groupId>org.bytedeco</groupId>
             <artifactId>javacv-platform</artifactId>
             <version>${javacv.version}</version>
+        </dependency>
+        -->
+
+        <dependency>
+            <groupId>ws.schild</groupId>
+            <artifactId>jave-core</artifactId>
+            <version>${jave-all-deps.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>ws.schild</groupId>
+            <artifactId>jave-nativebin-linux64</artifactId>
+            <version>${jave-all-deps.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>ws.schild</groupId>
+            <artifactId>jave-nativebin-win64</artifactId>
+            <version>${jave-all-deps.version}</version>
+        </dependency>
+
+        <!-- JavaCV：javacv 带 Java API，下面的分类构件才带对应平台原生库 -->
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>javacv</artifactId>
+            <version>${javacv.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>javacpp</artifactId>
+            <version>${javacpp.version}</version>
+            <classifier>linux-x86_64</classifier>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>javacpp</artifactId>
+            <version>${javacpp.version}</version>
+            <classifier>windows-x86_64</classifier>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>ffmpeg</artifactId>
+            <version>${ffmpeg.version}</version>
+            <classifier>linux-x86_64</classifier>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>ffmpeg</artifactId>
+            <version>${ffmpeg.version}</version>
+            <classifier>windows-x86_64</classifier>
         </dependency>
         
 <!--        &lt;!&ndash; FFmpeg 自动管理（JavaCV） &ndash;&gt;-->
@@ -216,6 +278,13 @@
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-jsqlparser</artifactId>
             <version>3.5.15</version>
+        </dependency>
+
+        <!--读 wrapper-lite 数据卷里的 kvs.sqlitedb（SQLite）解析 token-->
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+            <version>3.46.1.3</version>
         </dependency>
         <dependency>
             <groupId>org.freemarker</groupId>
@@ -322,6 +391,14 @@
                     <include>**/*.sql</include>
                 </includes>
                 <filtering>true</filtering>
+            </resource>
+            <!-- apple 容器内登录脚本：脚本里有 ${VAR:-默认值}，不能走 filtering，单独列一条 -->
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <includes>
+                    <include>apple/*.sh</include>
+                </includes>
             </resource>
             <!-- docs 目录资源 - 不进行 filtering 避免损坏二进制文件 -->
             <resource>

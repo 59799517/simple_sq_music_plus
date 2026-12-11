@@ -126,6 +126,10 @@ public class DownloadExcute {
                         record.setDownloadStatus(DownloadStatus.loading.getValue());
                         downloadInfoService.updateById(record);
                         log.debug("修改进行中状态--->{}",record);
+                        log.info("开始下载任务：id={}，{} - {}，插件={}，档位={}，重试次数={}",
+                                record.getId(), record.getDownloadMusicname(), record.getDownloadArtistname(),
+                                record.getDownloadPlugName(), record.getDownloadBrType(),
+                                record.getDownloadRetryNum());
 //                        DownloadEntity downloadEntity = MusicUtils.downloadInfoToDownloadEntity(record);
                         Object bean = SpringContextUtil.getBean(record.getSpringName());
                         if (bean instanceof SearchHander){
@@ -137,6 +141,9 @@ public class DownloadExcute {
                                 record.setDownloadRetryTime(null);
                                 downloadInfoService.updateById(record);
                                 log.debug("修改完成状态--->{}",record);
+                                log.info("下载任务完成：id={}，{} - {}（插件={}）", record.getId(),
+                                        record.getDownloadMusicname(), record.getDownloadArtistname(),
+                                        record.getDownloadPlugName());
                                 // QQVIP下载成功后立即更新今日下载计数到DB
                                 if (PlugBrType.QQVIP_Flac_2000.getPlugName().equals(record.getDownloadPlugName())) {
                                     incrementQQVipDownloadCount();
@@ -151,7 +158,10 @@ public class DownloadExcute {
                                 markTimeoutRetry(record, e.getMessage());
                                 downloadInfoService.updateById(record);
                             }catch (Exception e){
-                                e.printStackTrace();
+                                log.error("下载任务失败（SearchHander 分支）：id={}，{} - {}，插件={}，档位={}",
+                                        record.getId(), record.getDownloadMusicname(),
+                                        record.getDownloadArtistname(), record.getDownloadPlugName(),
+                                        record.getDownloadBrType(), e);
                                 // 下载失败，尝试使用其他插件寻找替代
                                 boolean b = downloadRetryService.retryWithOtherPlugin(record);
                                 if(!b){
@@ -173,6 +183,9 @@ public class DownloadExcute {
                                 record.setDownloadRetryTime(null);
                                 downloadInfoService.updateById(record);
                                 log.debug("修改完成状态--->{}",record);
+                                log.info("下载任务完成：id={}，{} - {}（插件={}，反射分支）", record.getId(),
+                                        record.getDownloadMusicname(), record.getDownloadArtistname(),
+                                        record.getDownloadPlugName());
                                 // QQVIP下载成功后立即更新今日下载计数到DB
                                 if (PlugBrType.QQVIP_Flac_2000.getPlugName().equals(record.getDownloadPlugName())) {
                                     incrementQQVipDownloadCount();
@@ -187,7 +200,10 @@ public class DownloadExcute {
                                 markTimeoutRetry(record, e.getMessage());
                                 downloadInfoService.updateById(record);
                             }catch (Exception e){
-                                e.printStackTrace();
+                                log.error("下载任务失败（反射分支）：id={}，{} - {}，插件={}，档位={}",
+                                        record.getId(), record.getDownloadMusicname(),
+                                        record.getDownloadArtistname(), record.getDownloadPlugName(),
+                                        record.getDownloadBrType(), e);
                                 // 下载失败，尝试使用其他插件寻找替代
                                 boolean b = downloadRetryService.retryWithOtherPlugin(record);
                                 if(!b){
@@ -203,7 +219,9 @@ public class DownloadExcute {
                             }
                         }
                     } catch (Exception e) {
-                        e.printStackTrace();
+                        log.error("下载任务异常（外围）：id={}，{} - {}，插件={}",
+                                record.getId(), record.getDownloadMusicname(), record.getDownloadArtistname(),
+                                record.getDownloadPlugName(), e);
                         record.setDownloadStatus(DownloadStatus.error.getValue());
                         record.setDownloadMsg(e.getMessage());
                         downloadInfoService.updateById(record);

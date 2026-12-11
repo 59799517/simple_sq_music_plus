@@ -298,11 +298,8 @@ public class TranscodingUtils {
      */
     public static boolean transcodingM4aToFlacWithJaveFfmpeg(File source, File target) {
         try {
-            // 获取 JAVE 内置的 FFmpeg 路径
-            Class<?> locatorClass = Class.forName("ws.schild.jave.process.ffmpeg.DefaultFFMPEGLocator");
-            Object locator = locatorClass.getDeclaredConstructor().newInstance();
-            java.lang.reflect.Method getFFMPEGPathMethod = locatorClass.getMethod("getFFMPEGPath");
-            String ffmpegPath = (String) getFFMPEGPathMethod.invoke(locator);
+            // 获取 JAVE 内置的 FFmpeg 路径（jave 3.5.0 方法名是 getExecutablePath）
+            String ffmpegPath = com.sqmusicplus.v3.utils.FfmpegLocator.ffmpegPath();
             
             if (ffmpegPath != null && !ffmpegPath.isEmpty()) {
                 log.info("使用 JAVE 内置 FFmpeg: {}", ffmpegPath);

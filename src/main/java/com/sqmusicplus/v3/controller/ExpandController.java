@@ -220,79 +220,102 @@ public class ExpandController {
     
     /**
      * 构建文件树
+     * <p>
+     * 原实现每插入一个节点都要线性遍历同级 children 找同名节点，扁平目录下会退化成 O(N²)；
+     * 现改为「完整路径 -> 节点」的全局索引，插入降为 O(1)，整体复杂度 O(记录数 × 路径深度)。
+     * 返回结构（name/type/children/fileInfo）与原实现完全一致。
+     *
      * @param files 文件列表
      * @return 树状结构
      */
     private Map<String, Object> buildFileTree(List<SqAliSync> files) {
-        Map<String, Object> root = new HashMap<>();
+        Map<String, Object> root = new HashMap<>(4);
         root.put("name", "根目录");
         root.put("type", "folder");
         root.put("children", new ArrayList<Map<String, Object>>());
-        
+
+        if (files == null || files.isEmpty()) {
+            return root;
+        }
+
+        // 完整路径 -> 节点，替代原来的同级线性查找
+        Map<String, Map<String, Object>> nodeIndex = new HashMap<>(Math.max(16, files.size() * 2));
+        int nodeCount = 0;
+
         for (SqAliSync file : files) {
             String path = file.getPath();
             if (path == null || path.isEmpty()) {
                 continue;
             }
-            // 按路径分隔符拆分（支持 / 和 \）
-            String[] parts = path.split("[/\\\\]");
-            // 递归添加到树中
-            addToTree(root, parts, file, 0);
+            // 统一分隔符：原来用 "[/\\\\]" 字符类正则，每行都会编译一次 Pattern
+            if (path.indexOf('\\') >= 0) {
+                path = path.replace('\\', '/');
+            }
+            String[] parts = path.split("/");
+
+            Map<String, Object> parentNode = root;
+            StringBuilder prefix = new StringBuilder(path.length() + 8);
+
+            for (int i = 0; i < parts.length; i++) {
+                String currentName = parts[i];
+                if (currentName.isEmpty()) {
+                    continue;
+                }
+                if (prefix.length() > 0) {
+                    prefix.append('/');
+                }
+                prefix.append(currentName);
+
+                String key = prefix.toString();
+                boolean isLastLevel = (i == parts.length - 1);
+
+                Map<String, Object> node = nodeIndex.get(key);
+                if (node == null) {
+                    node = new HashMap<>(4);
+                    node.put("name", currentName);
+
+                    if (isLastLevel) {
+                        // 叶子节点（文件）
+                        node.put("type", "file");
+                        node.put("fileInfo", file);
+                    } else {
+                        // 文件夹节点
+                        node.put("type", "folder");
+                        node.put("children", new ArrayList<Map<String, Object>>());
+                    }
+
+                    nodeIndex.put(key, node);
+                    childrenOf(parentNode).add(node);
+                    nodeCount++;
+                }
+                parentNode = node;
+            }
         }
-        
+
+        if (log.isDebugEnabled()) {
+            log.debug("文件树构建完成，记录数={}，节点数={}", files.size(), nodeCount);
+        }
         return root;
     }
-    
+
     /**
-     * 递归添加节点到树中
-     * @param parentNode 父节点
-     * @param parts 路径部分数组
-     * @param file 文件对象（仅在叶子节点使用）
-     * @param index 当前处理的路径索引
+     * 取节点的子节点集合
+     * <p>
+     * 路径数据异常时（同一路径既当过中间目录又当过文件），节点可能没有 children，
+     * 这里补一个空集合，避免原实现中直接强转导致的空指针。
+     *
+     * @param node 节点
+     * @return 子节点集合
      */
     @SuppressWarnings("unchecked")
-    private void addToTree(Map<String, Object> parentNode, String[] parts, SqAliSync file, int index) {
-        if (index >= parts.length) {
-            return;
+    private List<Map<String, Object>> childrenOf(Map<String, Object> node) {
+        Object children = node.get("children");
+        if (children == null) {
+            List<Map<String, Object>> list = new ArrayList<>();
+            node.put("children", list);
+            return list;
         }
-        
-        String currentName = parts[index];
-        boolean isLastLevel = (index == parts.length - 1);
-        
-        List<Map<String, Object>> children = (List<Map<String, Object>>) parentNode.get("children");
-        
-        // 查找是否已存在该节点
-        Map<String, Object> existingNode = null;
-        for (Map<String, Object> child : children) {
-            if (child.get("name").equals(currentName)) {
-                existingNode = child;
-                break;
-            }
-        }
-        
-        if (existingNode == null) {
-            // 创建新节点
-            Map<String, Object> newNode = new HashMap<>();
-            newNode.put("name", currentName);
-            
-            if (isLastLevel) {
-                // 叶子节点（文件）
-                newNode.put("type", "file");
-                newNode.put("fileInfo", file);
-            } else {
-                // 文件夹节点
-                newNode.put("type", "folder");
-                newNode.put("children", new ArrayList<Map<String, Object>>());
-            }
-            
-            children.add(newNode);
-            existingNode = newNode;
-        }
-        
-        // 如果不是最后一层，继续递归
-        if (!isLastLevel) {
-            addToTree(existingNode, parts, file, index + 1);
-        }
+        return (List<Map<String, Object>>) children;
     }
 
 

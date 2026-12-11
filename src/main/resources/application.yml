@@ -69,11 +69,14 @@ logging:
   level:
     com.sqmusicplus: info
     com.sqmusicplus.v3.config.RequireLoginPathScanner: info
+    #apple 下载链路：info 已经会打「清单摘要 + 每把密钥 + 每个分片进度 + 校验结果 + 转码命令 + 落盘路径」，
+    #排查更细的问题（逐分片 range/耗时、box 解析、ffmpeg 输出）时把它改成 debug，重跑一次下载即可。
+    com.sqmusicplus.v3.plug.apple: info
     org.springframework: warn
     org.jaudiotagger: warn
 
-version: 3.1.34
-webversion: 3.1.5
+version: 3.2.0
+webversion: 3.2.0
 
 # JWT 配置
 jwt:

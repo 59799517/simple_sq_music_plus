@@ -275,10 +275,6 @@ public enum SetConfigEnum {
      */
     PLUG_APPLE_TOKEN("plug.apple.token","authorization 下的token","plug"),
     /**
-     * cookie值
-     */
-    PLUG_APPLE_COOKIE("plug.apple.cookie","cookie值json格式","plug"),
-    /**
      * 媒体用户token
      */
     PLUG_APPLE_MEDIAUSERTOKEN("plug.apple.mediausertoken","媒体用户token（无需修改根据cookie解析生成）","plug"),
@@ -286,6 +282,42 @@ public enum SetConfigEnum {
      * apple 请求头  origin地址
      */
     PLUG_APPLE_ORIGIN("plug.apple.origin","apple 请求头  origin地址","plug"),
+    /**
+     * apple 搜索接口地址（Apple Music API）
+     */
+    PLUG_APPLE_BASEURL("plug.apple.baseurl","apple 搜索接口地址，留空默认 https://api.music.apple.com","plug"),
+    /**
+     * wrapper-lite 服务地址（登录态/音质/歌词/解密串流都靠它）
+     */
+    PLUG_APPLE_WRAPPER_URL("plug.apple.wrapperurl","wrapper-lite 服务地址（音质/歌词/解密串流），例如 http://wrapper-lite:12340","plug"),
+    /**
+     * Apple 账号密码，只在登录接口没传参时使用，不写进 compose
+     */
+    PLUG_APPLE_USERNAME("plug.apple.username","apple 账号（登录接口不传账号时取这里，不写进 compose）","plug"),
+    PLUG_APPLE_PASSWORD("plug.apple.password","apple 密码（登录接口不传密码时取这里，不写进 compose）","plug"),
+    /**
+     * wrapper-lite 数据卷在 sqmusic 里的挂载路径（登录请求、验证码、登录态与脚本都在这里）
+     */
+    PLUG_APPLE_WRAPPERDATA("plug.apple.wrapperdata","wrapper-lite 数据目录（需挂载到容器，含 kvs.sqlitedb / 2fa.txt / login.request），例如 /wrapper-data","plug"),
+    /**
+     * 数据卷在 wrapper-lite 容器里的路径，用来拼「容器内执行一次登录脚本」的命令
+     */
+    PLUG_APPLE_WRAPPERDATA_IN_CONTAINER("plug.apple.wrapperdataincontainer","数据卷在 wrapper-lite 容器内的路径（拼登录命令用），默认 /app/rootfs/data","plug"),
+    /**
+     * apple 下载文件保留方式：原始+转码 / 仅原始（不转码） / 仅转码
+     * <p>取值由 {@code com.sqmusicplus.v3.plug.apple.enums.AppleKeepMode} 约束，不用手写 SQL 造配置行，
+     * 启动时由 {@code AppleWrapperApiUtils#ensureAppleConfigs()} 自动建行并补选项。
+     * 默认「仅转码」，历史库里的 {@code original} 会一次性迁移成 {@code transcoded}。</p>
+     */
+    PLUG_APPLE_DOWNLOAD_KEEP_MODE("plug.apple.download.keepmode","apple 下载文件保留方式：保留原始+转码 / 仅原始（不转码） / 仅转码（默认）","plug"),
+
+    /**
+     * apple 下载转码目标格式
+     * <p>取值由 {@code com.sqmusicplus.v3.plug.apple.enums.AppleTranscodeMode} 约束：
+     * auto（无损/多声道转 flac、有损转 mp3）/ none / flac / mp3。是否真的转码还取决于
+     * {@link #PLUG_APPLE_DOWNLOAD_KEEP_MODE}，选「仅原始文件（不转码）」时这里不生效。</p>
+     */
+    PLUG_APPLE_DOWNLOAD_TRANSCODE("plug.apple.download.transcode","apple 下载转码格式：自动（无损转 flac、有损转 mp3）/ 不转码 / flac / mp3","plug"),
 
 
 
@@ -297,6 +329,44 @@ public enum SetConfigEnum {
      */
     PLUG_TIDAL_TOKEN("plug.tidal.token","tidal token","plug"),
 
+
+//    ------------------汽水音乐插件配置-----------------
+    /**
+     * 是否开启汽水音乐插件
+     */
+    PLUG_QISHUI_OPEN("plug.qishui.open","是否开启汽水音乐插件","plug"),
+    /**
+     * 汽水音乐登录sessionid
+     */
+    PLUG_QISHUI_SESSIONID("plug.qishui.sessionid","汽水音乐登录sessionid","plug"),
+    /**
+     * 汽水音乐登录Cookie（完整登录态）
+     */
+    PLUG_QISHUI_COOKIE("plug.qishui.cookie","汽水音乐登录Cookie","plug"),
+    /**
+     * 汽水音乐用户信息
+     */
+    PLUG_QISHUI_USER_INFO("plug.qishui.user.info","汽水音乐用户信息","plug"),
+    /**
+     * 汽水音乐二维码信息
+     */
+    PLUG_QISHUI_QRCODE("plug.qishui.qrcode","汽水音乐二维码信息","plug"),
+    /**
+     * 是否开启汽水音乐自动刷新登录信息
+     */
+    PLUG_QISHUI_AUTO_REFRESH_LOGIN("plug.qishui.auto.refresh.login","是否开启汽水音乐自动刷新登录信息","plug"),
+    /**
+     * 是否开启汽水音乐自动下载我喜欢音乐内容
+     */
+    PLUG_QISHUI_SYNC_MY_LIKE_MUSIC("plug.qishui.sync.my.like.music","是否开启汽水音乐自动下载我喜欢音乐内容","plug"),
+    /**
+     * 是否开启汽水音乐自动下载我收藏的歌单内容（监听歌单）
+     */
+    PLUG_QISHUI_SYNC_MY_LIKE_PLAYLIST("plug.qishui.sync.my.like.playlist","是否开启汽水音乐自动下载我收藏的歌单内容","plug"),
+    /**
+     * 歌曲tag标签数据来源
+     */
+    PLUG_QISHUI_TAG_SOURCE("plug.qishui.tag.source","汽水音乐歌曲tag标签数据来源","plug"),
 
 
     /**

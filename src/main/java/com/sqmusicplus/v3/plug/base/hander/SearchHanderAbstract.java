@@ -20,6 +20,7 @@ import com.sqmusicplus.v3.download.DownloadStatus;
 import com.sqmusicplus.v3.download.vo.DownloadUrlResult;
 import com.sqmusicplus.v3.plug.tidal.utils.TidalProxyApiUtils;
 import com.sqmusicplus.v3.utils.*;
+import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,159 +68,20 @@ public abstract class SearchHanderAbstract implements SearchHander, Serializable
     @Override
     public void dnonloadAndSaveToFile(DownloadInfo downloadInfo, SearchHander searchHander) {
         try {
-            Music music = searchHander.querySongById(downloadInfo);
-            try {
-                music.setMusicName(downloadInfo.getDownloadMusicname());
-            } catch (Exception ignored) {
-            }
-            try {
-                music.setMusicAlbum(downloadInfo.getDownloadAlbumname());
-            } catch (Exception ignored) {
-            }
-            try {
-                String[] split1 = downloadInfo.getDownloadArtistname().split("&");
-                music.setMusicArtists(Arrays.asList(split1));
-            } catch (Exception ignored) {
-            }
-            if (music == null) {
-                throw new RuntimeException("下载失败歌曲信息不完整歌曲详情转化歌曲失败:" + JSONObject.toJSONString(downloadInfo));
-            }
-            String baseAlbumID = music.getAlbumId();
-            List<String> baseArtistsID = music.getArtistsIds();
-            Album album = searchHander.queryAlbumById(baseAlbumID.toString());
-
-
-
-            String baseMusicName_temp = music.getMusicName().trim();
-            StringJoiner joiner = new StringJoiner("&");
-            long limit = 7;
-            for (String s : music.getMusicArtists()) {
-                String trim = s.trim();
-                if (limit-- == 0) break;
-                joiner.add(trim);
-            }
-            String baseMusicArtistName_temp = joiner.toString();
-            String baseMusicAlbumName_temp = music.getMusicAlbum().trim();
-            String baseMusicMainArtistName_temp =  "群星";
-            if (StringUtils.isNotBlank( music.getMusicArtists().get(0).trim())){
-                baseMusicMainArtistName_temp =  music.getMusicArtists().get(0).trim();
-            }
-
-
-            try {
-                String open_symbol_remove = SqConfigCache.getSqConfigValue(SetConfigEnum.SYSTEM_START_FILE_AND_FOLDER_SPECIAL_SYMBOL_REMOVE);
-                if (Boolean.valueOf(open_symbol_remove)){
-                    String open_symbol_remove_symbol = SqConfigCache.getSqConfigValue(SetConfigEnum.SYSTEM_START_FILE_AND_FOLDER_SPECIAL_SYMBOL_REMOVE_SYMBOL);
-                    //移除特殊字符
-                    if (StringUtils.isNotBlank(open_symbol_remove_symbol)) {
-                        char[] chars = open_symbol_remove_symbol.toCharArray();
-                        for (char c : chars) {
-                            if (c != ' ') {
-                                // 转义特殊字符以避免正则表达式问题
-                                String escapedSymbol = Pattern.quote(String.valueOf(c));
-                                baseMusicName_temp = baseMusicName_temp.replaceAll(escapedSymbol, "");
-                                baseMusicArtistName_temp = baseMusicArtistName_temp.replaceAll(escapedSymbol, "");
-                                baseMusicAlbumName_temp = baseMusicAlbumName_temp.replaceAll(escapedSymbol, "");
-                            }
-                        }
-                    }
-                }
-            } catch (Exception e) {
-                log.error("歌曲信息移除特殊字符失败",e);
-            }
-            final String baseMusicName = baseMusicName_temp;;
-            //如果歌手超过7个则只取前7个
-            final String baseMusicArtistName = baseMusicArtistName_temp;
-            final String baseMusicAlbumName = baseMusicAlbumName_temp;
-            final String baseMusicMainArtistName = baseMusicMainArtistName_temp;
-
-
-            boolean isAudioBook = DbBooleanConvert.findByValue(downloadInfo.getAudioBook());
-
-            String musicPath = SqConfigCache.getSqConfigValue(SetConfigEnum.SYSTEM_DOWNLOAD_PATH);
-            //数据库下载路径
-            File file = new File(musicPath);
-
-            HashMap<String, Object> pathTemplate = new HashMap<>();
-            String music_path_template = SqConfigCache.getSqConfigValue(SetConfigEnum.SYSTEM_DOWNLOAD_FILE_TEMPLATE);
-            if (StringUtils.isBlank(music_path_template)){
-                music_path_template="${musicName} - ${artists}";
-            }
-
-            StringJoiner result = new StringJoiner("&");
-            long limit1 = 7;
-            for (String s : baseArtistsID) {
-                String trim = s.trim();
-                if (limit1-- == 0) break;
-                result.add(trim);
-            }
-            //如果没查询到则给个默认时间
-            String albumTime = "1970-01-01";
-            String albumYear =  "1970";
-            String albumMonth = "01";
-            String albumDay = "01";
-
-            //写入专辑脚本信息
-            if (album != null){
-                albumTime = album.getAlbumTime();
-            }
-            try {
-                //将albumTime拆分为三个年月日
-                String[] split = albumTime.split("-");
-                if (split.length == 3){
-                    albumYear = split[0];
-                    albumMonth = split[1];
-                    albumDay = split[2];
-                }
-            } catch (Exception ignored) {
-            }
-
-            String artistsId = result.toString();
-            pathTemplate.put("musicName", baseMusicName);
-            pathTemplate.put("artists", baseMusicArtistName);
-            pathTemplate.put("artist", baseMusicMainArtistName); //新增主要歌手
-            pathTemplate.put("album", baseMusicAlbumName);
-            pathTemplate.put("albumId", baseAlbumID);
-            pathTemplate.put("artistsId", artistsId);
-            pathTemplate.put("albumTime", albumTime);
-            pathTemplate.put("albumYear", albumYear);
-            pathTemplate.put("albumMonth", albumMonth);
-            pathTemplate.put("albumDay", albumDay);
-
-            String fileName = "";
-            try {
-                fileName = SpelTemplateUtils.formatTemplateWithDollar(music_path_template, pathTemplate);
-            }catch (Exception e){
-                fileName = SpelTemplateUtils.formatTemplateWithDollar("${artists}/${album}/${musicName} - ${artists}", pathTemplate);
-            }
-
-
-
-            //获取当前文件后缀
-            String brType = downloadInfo.getDownloadBrType();
-            PlugBrType byId = PlugBrType.findById(brType);
-            File type = new File(file,  fileName + "." + byId.getType());
-
-
-            Map<String, String> pathResult = MusicUtils.parse(music_path_template, "${artists}/${album}/${musicName} - ${artists}", pathTemplate, File.separator);
-            // 2. 获取结果 (如果没解析到，返回的是 null)
-            String artistDirRel = pathResult.get(MusicUtils.KEY_ARTIST_DIR);
-            String albumDirRel = pathResult.get(MusicUtils.KEY_ALBUM_DIR);
-            String songDirRel = pathResult.get(MusicUtils.KEY_SONG_DIR);
-
-            String artistImagePath;
-            String albumImagePath;
-
-            if (artistDirRel != null) {
-                artistImagePath = new File(file, artistDirRel).getAbsolutePath();
-            } else {
-                artistImagePath = null;
-            }
-            if (albumDirRel != null) {
-                albumImagePath = new File(file, albumDirRel).getAbsolutePath();
-            } else {
-                albumImagePath = null;
-            }
+            DownloadTarget target = prepareDownloadTarget(downloadInfo, searchHander);
+            final Music music = target.getMusic();
+            final Album album = target.getAlbum();
+            final String baseAlbumID = target.getBaseAlbumID();
+            final List<String> baseArtistsID = target.getBaseArtistsID();
+            final boolean isAudioBook = target.isAudioBook();
+            final String baseMusicName = target.getBaseMusicName();
+            final String baseMusicArtistName = target.getBaseMusicArtistName();
+            final String baseMusicAlbumName = target.getBaseMusicAlbumName();
+            final String baseMusicMainArtistName = target.getBaseMusicMainArtistName();
+            final String albumYear = target.getAlbumYear();
+            final String artistImagePath = target.getArtistImagePath();
+            final String albumImagePath = target.getAlbumImagePath();
+            File type = target.getFile();
             log.info("开始下载---->{}", baseMusicName);
             //创建任务
             String sqConfigValue = SqConfigCache.getSqConfigValue(SetConfigEnum.SYSTEM_FILE_EXIST_NOT_DOWNLOAD);
@@ -429,7 +291,7 @@ public abstract class SearchHanderAbstract implements SearchHander, Serializable
      * @param baseMusicName
      * @param baseMusicArtistName
      */
-    private void saveAlbumImageAndTag(Album album,DownloadInfo downloadInfo, SearchHander searchHander, File onComplete, String albumImagePath, String baseAlbumID, boolean isAudioBook, String baseMusicAlbumName, File artistsImageFile, Music music, AtomicBoolean aliDriveSync, AtomicReference<Exception> downloadException, CountDownLatch downloadLatch, String baseMusicName, String baseMusicArtistName,String albumYear) {
+    public void saveAlbumImageAndTag(Album album,DownloadInfo downloadInfo, SearchHander searchHander, File onComplete, String albumImagePath, String baseAlbumID, boolean isAudioBook, String baseMusicAlbumName, File artistsImageFile, Music music, AtomicBoolean aliDriveSync, AtomicReference<Exception> downloadException, CountDownLatch downloadLatch, String baseMusicName, String baseMusicArtistName,String albumYear) {
         if(StringUtils.isNotEmpty(albumImagePath)){
             //专辑图片
             String albumImg = album.getAlbumImg();
@@ -624,7 +486,7 @@ public abstract class SearchHanderAbstract implements SearchHander, Serializable
      * @return
      */
     @Nullable
-    private File saveArtisImage(DownloadInfo downloadInfo, SearchHander searchHander, String artistImagePath, List<String> baseArtistsID, boolean isAudioBook, Music music, AtomicBoolean aliDriveSync, String baseMusicName, String baseMusicArtistName, String baseMusicAlbumName) {
+    public File saveArtisImage(DownloadInfo downloadInfo, SearchHander searchHander, String artistImagePath, List<String> baseArtistsID, boolean isAudioBook, Music music, AtomicBoolean aliDriveSync, String baseMusicName, String baseMusicArtistName, String baseMusicAlbumName) {
         //歌手图片文件
         File artistsImageFile;
         if(StringUtils.isNotEmpty(artistImagePath)){
@@ -807,7 +669,7 @@ public abstract class SearchHanderAbstract implements SearchHander, Serializable
      * @param albumfile
      * @param downloadInfo
      */
-    private void extracted(Music music, File onSuccess, File albumfile, DownloadInfo downloadInfo,AtomicBoolean aliDriveSync,String  albumYear) {
+    public void extracted(Music music, File onSuccess, File albumfile, DownloadInfo downloadInfo,AtomicBoolean aliDriveSync,String  albumYear) {
         //是否需要标签
         Integer rewriteMp3tag = downloadInfo.getRewriteMp3tag();
         //创建歌词
@@ -899,10 +761,9 @@ public abstract class SearchHanderAbstract implements SearchHander, Serializable
                 log.info("标签写入成功{}", music.getMusicName());
             }
         } catch (Exception e) {
-            log.error("下载错误（标签写入错误）{}  ----------> {}", music.getMusicName(), e.getMessage());
-            log.error(e.getMessage());
-            e.printStackTrace();
-            throw new RuntimeException("下载失败（标签写入错误）:" + downloadInfo.getDownloadMusicname() + "------->" + e.getMessage(), e);
+            //标签只是锦上添花：音频本身已经完整落盘，这里再往外抛会被上层当成下载失败并删文件
+            log.error("标签写入失败，音频文件保留，跳过标签继续：{}（{} 字节）", onSuccess.getAbsolutePath(),
+                    onSuccess.exists() ? onSuccess.length() : -1, e);
         }
     }
 
@@ -1081,6 +942,287 @@ public abstract class SearchHanderAbstract implements SearchHander, Serializable
             }
         });
         return downloadInfos1;
+    }
+
+
+    /**
+     * 下载目标的派生信息：文件路径、封面目录、清洗后的名称
+     * <p>这些计算原来散落在 {@link #dnonloadAndSaveToFile} 开头 150 行里。抽出来是为了让
+     * 「自己解密落盘」的插件（apple）覆盖下载流程时能复用同一套目录与命名规则，
+     * 不必复制一遍模板渲染与特殊字符处理。抽取前后行为一致。</p>
+     */
+    @Data
+    public static class DownloadTarget {
+        /** 歌曲信息（已用 downloadInfo 里的名称/专辑/歌手覆盖过） */
+        private Music music;
+        /** 专辑信息，可能为 null */
+        private Album album;
+        /** 专辑 id */
+        private String baseAlbumID;
+        /** 歌手 id 列表 */
+        private List<String> baseArtistsID;
+        /** 是否有声书 */
+        private boolean audioBook;
+        /** 歌名（已清洗特殊字符） */
+        private String baseMusicName;
+        /** 歌手名（& 连接，最多 7 个） */
+        private String baseMusicArtistName;
+        /** 专辑名（已清洗） */
+        private String baseMusicAlbumName;
+        /** 主歌手名 */
+        private String baseMusicMainArtistName;
+        /** 专辑年份，取不到时是 1970 */
+        private String albumYear;
+        /** 最终音频文件（后缀由 PlugBrType.type 决定） */
+        private File file;
+        /** 歌手图片目录，模板里没有歌手层级时为 null */
+        private String artistImagePath;
+        /** 专辑图片目录，模板里没有专辑层级时为 null */
+        private String albumImagePath;
+    }
+
+    /**
+     * 计算下载目标：文件名模板、目录、封面路径、各种清洗后的名称
+     *
+     * @param downloadInfo 下载任务
+     * @param searchHander 插件处理器（用来查歌曲与专辑）
+     * @return 目标信息
+     */
+    public DownloadTarget prepareDownloadTarget(DownloadInfo downloadInfo, SearchHander searchHander) {
+        DownloadTarget target = new DownloadTarget();
+        Music music = searchHander.querySongById(downloadInfo);
+        try {
+            music.setMusicName(downloadInfo.getDownloadMusicname());
+        } catch (Exception ignored) {
+        }
+        try {
+            music.setMusicAlbum(downloadInfo.getDownloadAlbumname());
+        } catch (Exception ignored) {
+        }
+        try {
+            String[] split1 = downloadInfo.getDownloadArtistname().split("&");
+            music.setMusicArtists(Arrays.asList(split1));
+        } catch (Exception ignored) {
+        }
+        if (music == null) {
+            throw new RuntimeException("下载失败歌曲信息不完整歌曲详情转化歌曲失败:" + JSONObject.toJSONString(downloadInfo));
+        }
+        String baseAlbumID = music.getAlbumId();
+        List<String> baseArtistsID = music.getArtistsIds();
+        Album album = searchHander.queryAlbumById(baseAlbumID.toString());
+
+        String baseMusicName_temp = music.getMusicName().trim();
+        StringJoiner joiner = new StringJoiner("&");
+        long limit = 7;
+        for (String s : music.getMusicArtists()) {
+            String trim = s.trim();
+            if (limit-- == 0) break;
+            joiner.add(trim);
+        }
+        String baseMusicArtistName_temp = joiner.toString();
+        String baseMusicAlbumName_temp = music.getMusicAlbum().trim();
+        String baseMusicMainArtistName_temp = "群星";
+        if (StringUtils.isNotBlank(music.getMusicArtists().get(0).trim())) {
+            baseMusicMainArtistName_temp = music.getMusicArtists().get(0).trim();
+        }
+
+        try {
+            String open_symbol_remove = SqConfigCache.getSqConfigValue(SetConfigEnum.SYSTEM_START_FILE_AND_FOLDER_SPECIAL_SYMBOL_REMOVE);
+            if (Boolean.valueOf(open_symbol_remove)) {
+                String open_symbol_remove_symbol = SqConfigCache.getSqConfigValue(SetConfigEnum.SYSTEM_START_FILE_AND_FOLDER_SPECIAL_SYMBOL_REMOVE_SYMBOL);
+                //移除特殊字符
+                if (StringUtils.isNotBlank(open_symbol_remove_symbol)) {
+                    char[] chars = open_symbol_remove_symbol.toCharArray();
+                    for (char c : chars) {
+                        if (c != ' ') {
+                            // 转义特殊字符以避免正则表达式问题
+                            String escapedSymbol = Pattern.quote(String.valueOf(c));
+                            baseMusicName_temp = baseMusicName_temp.replaceAll(escapedSymbol, "");
+                            baseMusicArtistName_temp = baseMusicArtistName_temp.replaceAll(escapedSymbol, "");
+                            baseMusicAlbumName_temp = baseMusicAlbumName_temp.replaceAll(escapedSymbol, "");
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.error("歌曲信息移除特殊字符失败", e);
+        }
+        final String baseMusicName = baseMusicName_temp;
+        //如果歌手超过7个则只取前7个
+        final String baseMusicArtistName = baseMusicArtistName_temp;
+        final String baseMusicAlbumName = baseMusicAlbumName_temp;
+        final String baseMusicMainArtistName = baseMusicMainArtistName_temp;
+
+        boolean isAudioBook = DbBooleanConvert.findByValue(downloadInfo.getAudioBook());
+
+        String musicPath = SqConfigCache.getSqConfigValue(SetConfigEnum.SYSTEM_DOWNLOAD_PATH);
+        //数据库下载路径
+        File file = new File(musicPath);
+
+        HashMap<String, Object> pathTemplate = new HashMap<>();
+        String music_path_template = SqConfigCache.getSqConfigValue(SetConfigEnum.SYSTEM_DOWNLOAD_FILE_TEMPLATE);
+        if (StringUtils.isBlank(music_path_template)) {
+            music_path_template = "${musicName} - ${artists}";
+        }
+
+        StringJoiner result = new StringJoiner("&");
+        long limit1 = 7;
+        for (String s : baseArtistsID) {
+            String trim = s.trim();
+            if (limit1-- == 0) break;
+            result.add(trim);
+        }
+        //如果没查询到则给个默认时间
+        String albumTime = "1970-01-01";
+        String albumYear = "1970";
+        String albumMonth = "01";
+        String albumDay = "01";
+
+        //写入专辑脚本信息
+        if (album != null) {
+            albumTime = album.getAlbumTime();
+        }
+        try {
+            //将albumTime拆分为三个年月日
+            String[] split = albumTime.split("-");
+            if (split.length == 3) {
+                albumYear = split[0];
+                albumMonth = split[1];
+                albumDay = split[2];
+            }
+        } catch (Exception ignored) {
+        }
+
+        String artistsId = result.toString();
+        pathTemplate.put("musicName", baseMusicName);
+        pathTemplate.put("artists", baseMusicArtistName);
+        pathTemplate.put("artist", baseMusicMainArtistName); //新增主要歌手
+        pathTemplate.put("album", baseMusicAlbumName);
+        pathTemplate.put("albumId", baseAlbumID);
+        pathTemplate.put("artistsId", artistsId);
+        pathTemplate.put("albumTime", albumTime);
+        pathTemplate.put("albumYear", albumYear);
+        pathTemplate.put("albumMonth", albumMonth);
+        pathTemplate.put("albumDay", albumDay);
+
+        String fileName = "";
+        try {
+            fileName = SpelTemplateUtils.formatTemplateWithDollar(music_path_template, pathTemplate);
+        } catch (Exception e) {
+            fileName = SpelTemplateUtils.formatTemplateWithDollar("${artists}/${album}/${musicName} - ${artists}", pathTemplate);
+        }
+
+        //获取当前文件后缀
+        String brType = downloadInfo.getDownloadBrType();
+        PlugBrType byId = PlugBrType.findById(brType);
+        if (byId == null) {
+            //以前这里是 byId.getType() 直接 NPE，报错信息只有一句 null，很难查
+            throw new RuntimeException("未知的下载音质档位：" + brType + "，歌曲：" + baseMusicName);
+        }
+        File targetFile = new File(file, fileName + "." + byId.getType());
+
+        Map<String, String> pathResult = MusicUtils.parse(music_path_template, "${artists}/${album}/${musicName} - ${artists}", pathTemplate, File.separator);
+        String artistDirRel = pathResult.get(MusicUtils.KEY_ARTIST_DIR);
+        String albumDirRel = pathResult.get(MusicUtils.KEY_ALBUM_DIR);
+
+        target.setMusic(music);
+        target.setAlbum(album);
+        target.setBaseAlbumID(baseAlbumID);
+        target.setBaseArtistsID(baseArtistsID);
+        target.setAudioBook(isAudioBook);
+        target.setBaseMusicName(baseMusicName);
+        target.setBaseMusicArtistName(baseMusicArtistName);
+        target.setBaseMusicAlbumName(baseMusicAlbumName);
+        target.setBaseMusicMainArtistName(baseMusicMainArtistName);
+        target.setAlbumYear(albumYear);
+        target.setFile(targetFile);
+        target.setArtistImagePath(artistDirRel != null ? new File(file, artistDirRel).getAbsolutePath() : null);
+        target.setAlbumImagePath(albumDirRel != null ? new File(file, albumDirRel).getAbsolutePath() : null);
+        return target;
+    }
+
+    /**
+     * 音频文件已经落盘后的收尾：阿里云同步 → 歌手图 → 专辑图 + 歌词 + 标签 → 等待异步完成并复核文件
+     * <p>给「自己下载落盘」的插件用（apple 直接解密、Tidal DASH 分段合并）。
+     * 标签与封面仍然走基类同一套逻辑，保证与其它插件产出一致。</p>
+     *
+     * @param target       下载目标
+     * @param downloadInfo 下载任务
+     * @param searchHander 插件处理器
+     * @param audioFile    已经落盘的音频文件
+     */
+    public void afterAudioSaved(DownloadTarget target, DownloadInfo downloadInfo, SearchHander searchHander, File audioFile) {
+        Music music = target.getMusic();
+        long tagStart = System.currentTimeMillis();
+        log.info("下载后处理开始：{} - {}，音频={}（{} 字节），专辑信息={}，歌手图路径={}",
+                target.getBaseMusicName(), target.getBaseMusicArtistName(), audioFile.getName(), audioFile.length(),
+                target.getAlbum() == null ? "无（只写标签）" : target.getBaseMusicAlbumName(),
+                target.getArtistImagePath());
+        AtomicBoolean aliDriveSync = new AtomicBoolean(false);
+        try {
+            String aliyun_open = SqConfigCache.getSqConfigValue(SetConfigEnum.EXPAND_ALIYUN_OPEN);
+            String aliyun_sync_mode = SqConfigCache.getSqConfigValue(SetConfigEnum.EXPAND_ALIYUN_SYNC_MODE);
+            if ("true".equalsIgnoreCase(aliyun_open)
+                    && ("download".equalsIgnoreCase(aliyun_sync_mode) || "all".equalsIgnoreCase(aliyun_sync_mode))) {
+                aliDriveSync.set(true);
+            }
+        } catch (Exception ignored) {
+        }
+        log.info("下载后处理：阿里云同步={}", aliDriveSync.get() ? "开启" : "关闭");
+        if (aliDriveSync.get()) {
+            try {
+                aliHander.uploadFile(audioFile, target.getBaseMusicName(), target.getBaseMusicArtistName(),
+                        target.getBaseMusicAlbumName(), downloadInfo.getId());
+            } catch (Exception e) {
+                log.warn("音频文件同步阿里云失败：{} - {}", target.getBaseMusicName(), e.getMessage(), e);
+            }
+        }
+
+        CountDownLatch downloadLatch = new CountDownLatch(1);
+        AtomicReference<Exception> downloadException = new AtomicReference<>(null);
+        File artistsImageFile = saveArtisImage(downloadInfo, searchHander, target.getArtistImagePath(),
+                target.getBaseArtistsID(), target.isAudioBook(), music, aliDriveSync,
+                target.getBaseMusicName(), target.getBaseMusicArtistName(), target.getBaseMusicAlbumName());
+        log.info("下载后处理：歌手图={}", artistsImageFile == null ? "无" : artistsImageFile.getAbsolutePath());
+        if (target.getAlbum() == null) {
+            //没有专辑信息时基类会 NPE（它要取 albumImg），这里直接写标签
+            try {
+                extracted(music, audioFile, null, downloadInfo, aliDriveSync, target.getAlbumYear());
+            } catch (Exception e) {
+                log.error("写标签失败：{}，删除音频文件", audioFile.getName(), e);
+                SafeFileUtil.safeDelete(audioFile);
+                downloadException.set(e);
+            } finally {
+                downloadLatch.countDown();
+            }
+        } else {
+            saveAlbumImageAndTag(target.getAlbum(), downloadInfo, searchHander, audioFile, target.getAlbumImagePath(),
+                    target.getBaseAlbumID(), target.isAudioBook(), target.getBaseMusicAlbumName(), artistsImageFile,
+                    music, aliDriveSync, downloadException, downloadLatch, target.getBaseMusicName(),
+                    target.getBaseMusicArtistName(), target.getAlbumYear());
+        }
+
+        try {
+            if (!downloadLatch.await(5, TimeUnit.MINUTES)) {
+                log.error("下载后处理超时（5 分钟）：{}", target.getBaseMusicName());
+                throw new DownloadTimeoutException("后续处理超时: " + target.getBaseMusicName());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("后续处理被中断: " + target.getBaseMusicName(), e);
+        }
+        Exception exception = downloadException.get();
+        if (exception != null) {
+            log.error("下载后处理失败：{} - {}", target.getBaseMusicName(), exception.getMessage(), exception);
+            throw new RuntimeException("歌曲处理失败:" + music.getMusicName() + " - " + exception.getMessage(), exception);
+        }
+        if (!audioFile.exists() || audioFile.length() == 0) {
+            log.error("下载后处理校验失败：文件不存在或为空 {}（{} 字节）",
+                    audioFile.getAbsolutePath(), audioFile.exists() ? audioFile.length() : -1);
+            throw new RuntimeException("下载文件不存在或为空: " + audioFile.getAbsolutePath());
+        }
+        log.info("下载后处理完成：{}，{} 字节，标签/封面耗时 {}ms",
+                audioFile.getName(), audioFile.length(), System.currentTimeMillis() - tagStart);
     }
 
 }

@@ -29,6 +29,12 @@ public class SyncThreadPoolConfig {
         // 使用虚拟线程执行器
         return Executors.newVirtualThreadPerTaskExecutor();
     }
+
+    @Bean(name = "qishuiQrthreadPoolTaskExecutor")
+    public ExecutorService getQishuiQrAsyncExecutor() {
+        // 使用虚拟线程执行器
+        return Executors.newVirtualThreadPerTaskExecutor();
+    }
 //
 //    public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
 //

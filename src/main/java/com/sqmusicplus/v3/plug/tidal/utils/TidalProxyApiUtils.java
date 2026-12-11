@@ -7,7 +7,6 @@ import com.sqmusicplus.v3.plug.tidal.entity.vo.ManifestResult;
 import com.sqmusicplus.v3.plug.tidal.entity.vo.TidalDownloadInfo;
 import com.sqmusicplus.v3.utils.OkHttpUtils;
 import lombok.extern.slf4j.Slf4j;
-import org.bytedeco.javacpp.Loader;
 
 import java.io.*;
 import java.net.URLDecoder;
@@ -1038,20 +1037,9 @@ public class TidalProxyApiUtils {
      * JavaCV 会自动从 JAR 包中提取对应平台的 FFmpeg 到缓存目录
      */
     private static String getJavaCvFfmpegPath() {
-        try {
-            // 使用 Loader 加载 FFmpeg
-            // Loader 会自动解压并返回 FFmpeg 可执行文件的完整路径
-            String ffmpegPath = Loader.load(org.bytedeco.ffmpeg.ffmpeg.class);
-            
-            if (ffmpegPath != null && !ffmpegPath.isEmpty()) {
-                log.info("JavaCV FFmpeg 加载成功: {}", ffmpegPath);
-                return ffmpegPath;
-            }
-        } catch (Exception e) {
-            log.error("加载 JavaCV FFmpeg 失败: {}", e.getMessage(), e);
-        }
-        
-        return null;
+        // 统一走 FfmpegLocator：JavaCV → JAVE 内置 → 配置 → PATH → 常见位置。
+        // JavaCV 在 Spring Boot fat jar 下无法提取 .so，JAVE 可兜底。
+        return com.sqmusicplus.v3.utils.FfmpegLocator.ffmpegPath();
     }
 
     /**

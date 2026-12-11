@@ -85,14 +85,22 @@ public class SqConfigCache {
      * 删除配置
      */
     public static void removeCacheAndDBbSqConfig(SetConfigEnum setConfigEnum){
+        removeCacheAndDBbSqConfig(setConfigEnum.getKey());
+    }
+
+    /**
+     * 按 key 删除配置（用于清理已废弃的配置行）
+     *
+     * @param configKey 配置 key
+     */
+    public static void removeCacheAndDBbSqConfig(String configKey){
         SqConfigService bean = SpringContextUtil.getBean(SqConfigService.class);
         LambdaQueryWrapper<SqConfig> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(SqConfig::getConfigKey,setConfigEnum.getKey());
+        wrapper.eq(SqConfig::getConfigKey, configKey);
         boolean remove = bean.remove(wrapper);
         if (remove){
-            sqConfigMap.remove(setConfigEnum.getKey());
+            sqConfigMap.remove(configKey);
         }
-
     }
     /**
      * 增加配置到DB
@@ -134,6 +142,43 @@ public class SqConfigCache {
         if (update){
             SqConfig sqConfig = bean.selectByKeyAndValue(configKey);
             sqConfigMap.put(configKey,sqConfig);
+        }
+    }
+
+    /**
+     * 只修改配置的控件类型
+     * <p>历史数据里插件配置行被写成了分类值（system / plug），而设置页保存时会按控件类型校验
+     * （只认 number / input / path / password / boolean / select），碰到分类值就报「请输入正确的类型」。
+     * 这里用来把这类行自愈成正确的控件类型。</p>
+     *
+     * @param configKey  配置 key
+     * @param configType 控件类型
+     */
+    public static void updateConfigTypeToDb(String configKey, String configType) {
+        SqConfigService bean = SpringContextUtil.getBean(SqConfigService.class);
+        boolean update = bean.update(Wrappers.<SqConfig>lambdaUpdate()
+                .eq(SqConfig::getConfigKey, configKey)
+                .set(SqConfig::getConfigType, configType));
+        if (update) {
+            SqConfig sqConfig = bean.selectByKeyAndValue(configKey);
+            sqConfigMap.put(configKey, sqConfig);
+        }
+    }
+
+    /**
+     * 补全选择型配置的选项（老数据没有 config_options 时设置页下拉框是空的）
+     *
+     * @param configKey     配置 key
+     * @param configOptions 选项 JSON 数组，如 {@code [{"label":"仅原始文件","value":"original"}]}
+     */
+    public static void updateConfigOptionsToDb(String configKey, String configOptions) {
+        SqConfigService bean = SpringContextUtil.getBean(SqConfigService.class);
+        boolean update = bean.update(Wrappers.<SqConfig>lambdaUpdate()
+                .eq(SqConfig::getConfigKey, configKey)
+                .set(SqConfig::getConfigOptions, configOptions));
+        if (update) {
+            SqConfig sqConfig = bean.selectByKeyAndValue(configKey);
+            sqConfigMap.put(configKey, sqConfig);
         }
     }
 
@@ -192,6 +237,8 @@ public class SqConfigCache {
             return SetConfigEnum.PLUG_MG_TAG_SOURCE;
         }else if ("netease".equalsIgnoreCase(plugName)){
             return SetConfigEnum.PLUG_NETEASE_TAG_SOURCE;
+        }else if ("qishui".equalsIgnoreCase(plugName)){
+            return SetConfigEnum.PLUG_QISHUI_TAG_SOURCE;
         }else {
             return SetConfigEnum.PLUG_QQVIP_TAG_SOURCE;
         }

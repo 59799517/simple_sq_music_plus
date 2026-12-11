@@ -82,9 +82,31 @@ public class SecurityConfig {
                 // 其他所有请求需要认证
                 .anyRequest().authenticated()
             )
+            // 未认证/无权限时返回 JSON：默认行为是 403 + 空 body，前端只能看到"资源不存在"之类的假错误
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint((request, response, e) -> {
+                    log.warn("未认证请求被拒绝: {} {}", request.getMethod(), request.getRequestURI());
+                    writeJson(response, 401, "未登录或登录已过期，请先调用 /api/config/login 拿 token 并放到 sqmusic 请求头");
+                })
+                .accessDeniedHandler((request, response, e) -> {
+                    log.warn("无权限请求被拒绝: {} {}", request.getMethod(), request.getRequestURI());
+                    writeJson(response, 403, "没有访问权限");
+                })
+            )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    /**
+     * 直接写 JSON 响应：Spring Security 的默认 401/403 是空 body，
+     * 前端拿不到原因，只能显示成"资源不存在"之类的假错误。
+     */
+    private void writeJson(jakarta.servlet.http.HttpServletResponse response, int status, String msg) throws java.io.IOException {
+        response.setStatus(status);
+        response.setCharacterEncoding("UTF-8");
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write("{\"code\":" + status + ",\"msg\":\"" + msg + "\",\"data\":null}");
     }
 
     @Bean

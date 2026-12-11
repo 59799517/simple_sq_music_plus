@@ -1,0 +1,163 @@
+
+name: sqmusic-test
+
+services:
+  sqmusic_main:
+    # 用现成的 jar 现打镜像：容器内不编译，几秒完成
+    image: ${SQ_MAIN_IMAGE:-simple_sq_music_plus:test}
+    build:
+      context: .
+      dockerfile: Dockerfile.nas
+      args:
+        # 想离线构建就把 BASE_IMAGE 换成 NAS 上已有的镜像
+        BASE_IMAGE: ${BASE_IMAGE:-mcr.microsoft.com/openjdk/jdk:21-ubuntu}
+    container_name: sqmusic_main_test
+    environment:
+      - DB_IP=mysql
+      - DB_PORT=3306
+      - DB_NAME=sqmusicv3
+      - DB_USERNAME=root
+      - DB_PASSWORD=${DB_PASSWORD:-sqmusicv3password}
+      # apple 插件：wrapper-lite 地址与登录态卷路径（数据库配置项 plug.apple.wrapperurl / wrapperdata 优先）
+      - APPLE_WRAPPER_URL=http://wrapper-lite:12340
+      - APPLE_WRAPPER_DATA_DIR=/wrapper-data
+      - TZ=${TZ:-Asia/Shanghai}
+    volumes:
+      - ${MUSIC_DIR:-/vol1/1000/dockerConfig/testsqmusic/music-test}:/music
+      # wrapper-lite 登录态卷（2fa.txt / kvs.sqlitedb），与 wrapper-lite 服务挂的是同一目录
+      - ${WRAPPER_DATA_DIR:-/vol1/1000/dockerConfig/testsqmusic/wrapper-data-test}:/wrapper-data
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - sq-app-network-test
+    expose:
+      - "8099"
+    restart: unless-stopped
+
+  sqmusic_web:
+    # 前端没改就用远端已有 tag；要完全离线再把它 docker save / load 过来并改成本地 tag
+    image: ${SQ_WEB_IMAGE:-registry.cn-hangzhou.aliyuncs.com/sqdockler/simple_sq_music_plus_web:v3.1.5}
+    container_name: sqmusic_web_test
+    ports:
+      - "${WEB_PORT:-18096}:80"
+    networks:
+      - sq-app-network-test
+    depends_on:
+      - sqmusic_main
+    restart: unless-stopped
+
+  mysql:
+    image: ${MYSQL_IMAGE:-mysql:5.7}
+    container_name: sqmusic_mysql_test
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-sqmusicv3password}
+      MYSQL_DATABASE: sqmusicv3
+      # 允许 root 从任意主机连接（sqmusic_main_test 等容器走的是容器 IP）
+      MYSQL_ROOT_HOST: "%"
+    volumes:
+      - ${MYSQL_DATA_DIR:-/vol1/1000/dockerConfig/testsqmusic/mysql_data-test}:/var/lib/mysql
+    ports:
+      - "${MYSQL_PORT:-13306}:3306"
+    networks:
+      - sq-app-network-test
+    healthcheck:
+      # 走 TCP（127.0.0.1）而不是 socket：初始化阶段的临时 mysqld 只监听 socket
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      # 首次初始化（建库建表）需要时间
+      start_period: 40s
+    restart: unless-stopped
+
+  kugoumusicapi:
+    image: ${KUGOU_IMAGE:-registry.cn-hangzhou.aliyuncs.com/sqdockler/kugoumusicapi:v1.6.2}
+    container_name: sqmusic_kugou_api_test
+    ports:
+      - "${KUGOU_PORT:-13000}:3000"
+    networks:
+      - sq-app-network-test
+    restart: unless-stopped
+    environment:
+      PLATFORM: lite
+
+  neteasecloudmusicapi:
+    image: ${NETEASE_IMAGE:-registry.cn-hangzhou.aliyuncs.com/sqdockler/netease_cloud_music_api:v4.32.0}
+    container_name: sqmusic_netease_api_test
+    ports:
+      - "${NETEASE_PORT:-13001}:3000"
+    networks:
+      - sq-app-network-test
+    restart: unless-stopped
+
+  # -------------------------------------------------------------------------
+  # apple 插件依赖 wrapper-lite：没有官方镜像，必须本机构建后导入
+  #   docker build -t wrapper-lite:local <wrapper lite 源码目录>
+  #   docker save wrapper-lite:local | gzip > wrapper-lite_nas.tar.gz
+  # 架构必须和 NAS 一致（x86 NAS 用 x86 上构建的即可）
+  # -------------------------------------------------------------------------
+  wrapper-lite:
+    image: ${WRAPPER_IMAGE:-wrapper-lite:local}
+    pull_policy: never
+    container_name: wrapper-lite_test
+    # 容器自己跑登录脚本：卷里出现 login.request 就地执行 wrapper-login.sh（登录成功后脚本结束 pid 1，
+    # 由 restart 策略拉起，服务就会加载新 token）。
+    # 不想让容器自己跑就删掉这段 entrypoint，改回手动执行 sh /app/rootfs/data/wrapper-login.sh。
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        DATA=/app/rootfs/data
+        echo "[wrapper] 登录监听已启动：$$DATA"
+        # 登录统一交给下面的监听循环跑 wrapper-login.sh（真机验证过：--login 账号:密码 --code-from-file --base-dir /data）。
+        # 启动阶段不要再自己拆 USERNAME/PASSWORD 交给官方 entrypoint：那条路读验证码的行为没验证过，
+        # 而且会提前把 login.request 删掉，让监听循环拿不到请求。
+        KVS="$$DATA/mpl_db/kvs.sqlitedb"
+        [ -f "$$KVS" ] || echo "[wrapper] 卷里没有登录态：启动阶段不登录，请调 /api/plug/apple/login 提交账号密码，再在前端输入验证码"
+        (
+          while :; do
+            if [ -s "$$DATA/login.request" ] && [ -f "$$DATA/wrapper-login.sh" ]; then
+              # 先统一成 LF：CRLF 会让 dash 在 set 那行报 Illegal option -，整段都不执行
+              tr -d '\r' < "$$DATA/wrapper-login.sh" > "$$DATA/.wrapper-login.sh.lf" 2>/dev/null \
+                && mv -f "$$DATA/.wrapper-login.sh.lf" "$$DATA/wrapper-login.sh"
+              sh "$$DATA/wrapper-login.sh"
+              RC=$$?
+              if [ "$$RC" -ne 0 ] && [ -s "$$DATA/login.request" ]; then
+                # 脚本还没接走请求就退出了（缺 launcher / 解释器问题）：别再每 3 秒重刷一遍
+                mv -f "$$DATA/login.request" "$$DATA/login.request.failed" 2>/dev/null
+                printf 'failed:script-%s\n' "$$RC" > "$$DATA/login.state"
+                echo "[wrapper] 登录脚本执行失败（退出码 $$RC），详见 $$DATA/login.log"
+              fi
+            fi
+            sleep 3
+          done
+        ) &
+        if [ -x /app/entrypoint.sh ]; then exec /app/entrypoint.sh; fi
+        if [ -x ./entrypoint.sh ]; then exec ./entrypoint.sh; fi
+        exec ./wrapper-lite-rootless --base-dir "$$DATA" --host 0.0.0.0 --port 12340
+      - --
+    environment:
+      # 占位值：数据卷里没有 kvs.sqlitedb 时官方 entrypoint 会校验这两项非空。
+      # 真实登录由 /api/plug/apple/login 写进共享卷的 login.request，容器自己执行 wrapper-login.sh；
+      # 账号密码存数据库 plug.apple.username / plug.apple.password，不写在这里
+      USERNAME: ${APPLE_USERNAME:-sqmusic}
+      PASSWORD: ${APPLE_PASSWORD:-sqmusic}
+    restart: unless-stopped
+    # rootless 启动器依赖 user namespaces，容器内需特权
+    privileged: true
+    security_opt:
+      - seccomp:unconfined
+    volumes:
+      # 登录态（kvs.sqlitedb / ANDROID_ID / 2fa.txt），删了就要重过 2FA
+      - ${WRAPPER_DATA_DIR:-/vol1/1000/dockerConfig/testsqmusic/wrapper-data-test}:/app/rootfs/data
+    expose:
+      - "12340"
+    networks:
+      - sq-app-network-test
+
+# 测试实例独立网络，与正式的 sq-app-network 完全隔离
+networks:
+  sq-app-network-test:
+    name: sq-app-network-test
+    driver: bridge

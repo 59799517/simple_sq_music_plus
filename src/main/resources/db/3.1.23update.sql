@@ -10,4 +10,4 @@ INSERT INTO `sq_config` (`config_name`, `config_value`, `config_key`, `config_ty
 
 -- 修改默认网易音乐源
 UPDATE `sq_config` SET `config_value` = 'https://zm.wwoyun.cn;https://ncm.landdy.cn' WHERE config_key = 'plug.netease.baseurl';
-UPDATE `sq_config` SET `config_disabled` = 0 WHERE `config_key` = 'system.show.traffic.monitoring'
+UPDATE `sq_config` SET `config_disabled` = 0 WHERE `config_key` = 'system.show.traffic.monitoring';

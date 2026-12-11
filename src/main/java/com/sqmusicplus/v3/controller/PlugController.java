@@ -6,6 +6,11 @@ import com.sqmusicplus.v3.base.enums.DbBooleanConvert;
 import com.sqmusicplus.v3.base.enums.SetConfigEnum;
 import com.sqmusicplus.v3.config.AjaxResult;
 import com.sqmusicplus.v3.config.SqConfigCache;
+import com.sqmusicplus.v3.plug.apple.entity.wrapper.AppleWrapperCodeResult;
+import com.sqmusicplus.v3.plug.apple.entity.wrapper.AppleWrapperLoginResult;
+import com.sqmusicplus.v3.plug.apple.entity.wrapper.AppleWrapperStatus;
+import com.sqmusicplus.v3.plug.apple.entity.wrapper.AppleWrapperToken;
+import com.sqmusicplus.v3.plug.apple.hander.AppleMusicHander;
 import com.sqmusicplus.v3.plug.kg.hander.KGHander;
 import com.sqmusicplus.v3.plug.netease.hander.NeteaseHander;
 import com.sqmusicplus.v3.plug.qq.entity.QQMusicCookieInfo;
@@ -16,8 +21,12 @@ import com.sqmusicplus.v3.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.HashMap;
 
 /**
  * @Classname PlugController
@@ -38,6 +47,10 @@ public class PlugController {
     private QQHander qqHander;
     @Autowired
     private KGHander kGHander;
+//    @Autowired
+//    private QishuiHander qishuiHander;
+    @Autowired
+    private AppleMusicHander appleMusicHander;
 
     //plug签到与登录
     /**
@@ -170,6 +183,160 @@ public class PlugController {
                 return AjaxResult.success("成功", "刷新成功");
             }
         return AjaxResult.error("登录信息失效请重新扫码登录！");
+    }
+
+    // ================================ 汽水音乐 ================================
+
+//    /**
+//     * 获取汽水音乐登录二维码（返回 data:image/png;base64,xxx）
+//     */
+//    @GetMapping("/qishui/getQrImage")
+//    public AjaxResult getQishuiQrImage() {
+//        if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//            return AjaxResult.error("汽水音乐插件未开启");
+//        }
+//        QishuiQr qr = qishuiHander.getQrImage();
+//        if (qr == null) {
+//            return AjaxResult.error("获取汽水音乐二维码失败，请稍后重试");
+//        }
+//        return AjaxResult.success("成功", qr.toDataUrl());
+//    }
+//
+//    /**
+//     * 汽水音乐二维码检测
+//     */
+//    @GetMapping("/qishui/checkQrCodeStatus")
+//    public AjaxResult getQishuiCheckQrCodeStatus() {
+//        if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//            return AjaxResult.error("汽水音乐插件未开启");
+//        }
+//        QishuiQrEventResult result = qishuiHander.checkQrCodeStatus();
+//        if (result == null || result.getQrCodeLoginEvents() == null) {
+//            return AjaxResult.error("失败请稍等或者重新扫码");
+//        }
+//        return AjaxResult.success(result.getQrCodeLoginEvents().getDescribe(), result.getStatus());
+//    }
+//
+//    /**
+//     * 汽水音乐登录状态
+//     */
+//    @GetMapping("/qishui/getLoginStatus")
+//    public AjaxResult getQishuiLoginStatus() {
+//        if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//            return AjaxResult.error("汽水音乐插件未开启");
+//        }
+//        boolean loginStatus = Boolean.TRUE.equals(qishuiHander.getLoginStatus());
+//        return loginStatus ? AjaxResult.success("成功", "登录有效") : AjaxResult.error("登录已失效请重新扫码");
+//    }
+//
+//    /**
+//     * 刷新汽水音乐登录态与用户信息
+//     */
+//    @GetMapping("/qishui/refreshCookie")
+//    public AjaxResult refreshQishuiCookie() {
+//        if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//            return AjaxResult.error("汽水音乐插件未开启");
+//        }
+//        QishuiSession session = qishuiHander.getUserInfo();
+//        if (session == null) {
+//            return AjaxResult.error("登录信息失效请重新扫码登录！");
+//        }
+//        return AjaxResult.success("成功", session);
+//    }
+
+    // ================================ apple 音乐（wrapper-lite + 共享数据卷） ================================
+
+    /**
+     * Apple 登录态（是否已登录、是否在等 2FA 验证码）
+     */
+    @GetMapping("/apple/getLoginStatus")
+    public AjaxResult getAppleLoginStatus() {
+        AppleWrapperStatus status = appleMusicHander.getLoginStatus();
+        return status.isOk() ? AjaxResult.success("成功", status) : AjaxResult.error(status.getError(), status);
+    }
+
+    /**
+     * Apple wrapper 服务状态（登录态、容器内登录脚本状态、wrapper-lite 接口探活、数据卷目录）
+     */
+    @GetMapping("/apple/status")
+    public AjaxResult getAppleWrapperStatus() {
+        AppleWrapperStatus status = appleMusicHander.getWrapperStatus();
+        return status.isOk() ? AjaxResult.success("成功", status) : AjaxResult.error(status.getError(), status);
+    }
+
+    /**
+     * Apple 登录
+     * <p>参数全部从请求体（JSON）取：{@code {"username":"...","password":"...","force":false}}。
+     * 账号密码<b>可以完全不传</b>——首次登录传一次就会写进配置表（{@code plug.apple.username} /
+     * {@code plug.apple.password}），之后直接空 body 调用就是用库里保存的账号密码登录。</p>
+     * <p><b>已登录时不会重复登录</b>：数据卷里已有登录态时直接返回，不写登录请求，避免重启 / 页面
+     * 刷新时被重复触发、Apple 每次都推 2FA 验证码。换号或强制重登时 body 里带 {@code force=true}。</p>
+     *
+     * @param body 请求体，可空：{@code username}、{@code password}（不传则用库里保存的）、{@code force}
+     */
+    @PostMapping("/apple/login")
+    public AjaxResult appleLogin(@RequestBody(required = false) HashMap<String, Object> body) {
+        String username = text(body, "username");
+        String password = text(body, "password");
+        AppleWrapperLoginResult result = appleMusicHander.login(username, password, isTrue(text(body, "force")));
+        return result.isOk() ? AjaxResult.success(result.getMessage(), result) : AjaxResult.error(result.getError(), result);
+    }
+
+    /**
+     * 提交手机收到的 Apple 2FA 验证码
+     * <p>参数从请求体（JSON）取：{@code {"code":"123456"}}</p>
+     *
+     * @param body 请求体，可空
+     */
+    @PostMapping("/apple/verifyCode")
+    public AjaxResult appleVerifyCode(@RequestBody(required = false) HashMap<String, Object> body) {
+        AppleWrapperCodeResult result = appleMusicHander.verifyCode(text(body, "code"));
+        return result.isOk() ? AjaxResult.success(result.getMessage(), result) : AjaxResult.error(result.getError(), result);
+    }
+
+    /**
+     * 取 body 里的值转字符串：前端可能传 true / 123456（数字）而不是字符串，统一按文本处理
+     */
+    private static String text(HashMap<String, Object> body, String key) {
+        Object value = body == null ? null : body.get(key);
+        return value == null ? null : String.valueOf(value);
+    }
+
+    /**
+     * 宽松解析布尔值：JSON 里可能是 true / "true" / "1"，前端序列化不统一
+     */
+    private static boolean isTrue(String value) {
+        return value != null && ("true".equalsIgnoreCase(value.trim()) || "1".equals(value.trim()));
+    }
+
+    /**
+     * 读取 Apple token：临时 token（dev，约 1 小时过期）与长期 token（music）
+     */
+    @GetMapping("/apple/getToken")
+    public AjaxResult getAppleToken() {
+        AppleWrapperToken token = appleMusicHander.getWrapperToken();
+        return token.isOk() ? AjaxResult.success("成功", token) : AjaxResult.error(token.getError(), token);
+    }
+
+    /**
+     * 读取 Apple token 并写回插件配置（plug.apple.token / plug.apple.mediausertoken）
+     */
+    @GetMapping("/apple/refreshToken")
+    public AjaxResult refreshAppleToken() {
+        return appleMusicHander.refreshToken()
+                ? AjaxResult.success("成功")
+                : AjaxResult.error("刷新失败，请先确认已完成登录，且 plug.apple.wrapperdata 挂载了 wrapper-lite 的数据卷");
+    }
+
+    /**
+     * 判断插件是否开启（配置缺失时按未开启处理，避免空指针）
+     */
+    private boolean isPlugOpen(SetConfigEnum setConfigEnum) {
+        SqConfig sqConfig = SqConfigCache.getSqConfig(setConfigEnum);
+        if (sqConfig == null || StringUtils.isBlank(sqConfig.getConfigValue())) {
+            return false;
+        }
+        return DbBooleanConvert.YES.getBooleanValue().toString().equals(sqConfig.getConfigValue());
     }
 
 }

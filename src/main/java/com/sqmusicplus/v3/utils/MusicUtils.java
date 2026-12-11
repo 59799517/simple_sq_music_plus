@@ -7,18 +7,14 @@ import com.sqmusicplus.v3.plug.base.hander.SearchHanderAbstract;
 import com.sqmusicplus.v3.plug.entity.Album;
 import lombok.extern.slf4j.Slf4j;
 import org.jaudiotagger.audio.AudioFile;
-import org.jaudiotagger.audio.exceptions.CannotReadException;
-import org.jaudiotagger.audio.exceptions.CannotWriteException;
-import org.jaudiotagger.audio.exceptions.InvalidAudioFrameException;
-import org.jaudiotagger.audio.exceptions.ReadOnlyFileException;
-import org.jaudiotagger.audio.flac.FlacFileReader;
-import org.jaudiotagger.audio.flac.FlacFileWriter;
-import org.jaudiotagger.audio.mp3.MP3FileReader;
-import org.jaudiotagger.audio.mp3.MP3FileWriter;
-import org.jaudiotagger.audio.ogg.OggFileReader;
-import org.jaudiotagger.audio.ogg.OggFileWriter;
+import org.jaudiotagger.audio.AudioFileIO;
 import org.jaudiotagger.tag.*;
 import org.jaudiotagger.tag.datatype.Artwork;
+import org.jaudiotagger.tag.flac.FlacTag;
+import org.jaudiotagger.audio.flac.metadatablock.MetadataBlockDataPicture;
+import org.jaudiotagger.tag.id3.ID3v24Tag;
+import org.jaudiotagger.tag.mp4.Mp4Tag;
+import org.jaudiotagger.tag.vorbiscomment.VorbisCommentTag;
 import ws.schild.jave.EncoderException;
 import ws.schild.jave.MultimediaObject;
 import ws.schild.jave.info.MultimediaInfo;
@@ -62,7 +58,29 @@ public class MusicUtils {
         }
     }
 
-    public static  synchronized MultimediaInfo setMediaFileInfo
+    /**
+     * 能写标签的音频后缀（jaudiotagger 2.0.3 有对应 reader/writer 的容器）
+     * <p>按<b>后缀</b>选读写器，不按文件头猜：jaudiotagger 的
+     * {@link AudioFileIO#read(File)} / {@link AudioFileIO#write(AudioFile)} 本身就是按后缀分发的，
+     * 之前这里用 {@code FileTypeUtils.checkType} 判类型、非 flac/ogg 一律塞给 {@code MP3FileReader}，
+     * 于是 .m4a 直接被当成 mp3 解析，抛 {@code No audio header found within xxx.m4a}，
+     * 连带把已经下好的整首歌判成失败并删掉。</p>
+     */
+    private static final Set<String> TAG_WRITABLE_SUFFIXES = Set.of(
+            "mp3", "flac", "ogg", "oga", "m4a", "mp4", "m4b", "m4p");
+
+    /**
+     * 明确不写标签的后缀：没有可用 writer（wma/ape/整轨镜像），跳过而不是让下载失败
+     */
+    private static final Set<String> TAG_SKIP_SUFFIXES = Set.of(
+            "wma", "ape", "wav", "aiff", "aif", "dsf", "dff", "wv", "cue");
+
+    /**
+     * 标签库不是线程安全的，读写放同一把锁里串行；ffmpeg 是独立进程、各写各的文件，不占这把锁
+     */
+    private static final Object TAG_LOCK = new Object();
+
+    public static MultimediaInfo setMediaFileInfo
             (File file,
              String title,
              String albumName,
@@ -76,103 +94,195 @@ public class MusicUtils {
              Integer track,
              String tags
              ) {
+        String suffix = "";
+        boolean mp4 = false;
+        boolean ffmpegTried = false;
+        Mp4TagFallback.Mp4Meta meta = null;
+        String ffmpeg = null;
         try {
+            if (file == null || !file.exists()) {
+                log.warn("写标签跳过：文件不存在 {}", file == null ? "null" : file.getAbsolutePath());
+                return null;
+            }
             if (StringUtils.isBlank(mainArtist)){
                 mainArtist="群星";
             }
-            AudioFile af =null;
-            String s = FileTypeUtils.checkType(file);
-            if (s.contains("flac")){
-                FlacFileReader flacFileReader = new FlacFileReader();
-                af = flacFileReader.read(file);
-            }else if (s.contains("wma")||s.contains("wav")||s.contains("ape")){
+            suffix = suffixOf(file);
+            mp4 = isMp4Suffix(suffix);
+            if (TAG_SKIP_SUFFIXES.contains(suffix)) {
+                log.info("写标签跳过：{} 是 .{}，当前标签库不支持写入，音频文件保留", file.getName(), suffix);
                 return null;
-            }else if (s.contains("ogg")){
-                OggFileReader oggFileReader = new OggFileReader();
-                af = oggFileReader.read(file);
-
-            }else {
-                MP3FileReader mp3FileReader = new MP3FileReader();
-                af = mp3FileReader.read(file);
             }
-
-//            AudioFile af = AudioFileIO.read(file);
-            Tag tag = af.getTag();
-//            if (tag instanceof ID3v1Tag) {
-//                tag = new ID3v24Tag();
-//            }
-            if (image != null && image.exists()) {
-                try {
-                    BufferedImage bufferedImage = ImageIOUtils.read(image);
-                    if (bufferedImage == null){
+            if (!TAG_WRITABLE_SUFFIXES.contains(suffix)) {
+                log.warn("写标签跳过：{} 后缀 .{} 不在可写列表 {} 内", file.getName(), suffix, TAG_WRITABLE_SUFFIXES);
+                return null;
+            }
+            if (mp4) {
+                meta = new Mp4TagFallback.Mp4Meta(title, albumName, artists, mainArtist, albumYear, tags,
+                        track == null || track == 0 ? null : track.toString(),
+                        cd == null || cd == 0 ? null : cd.toString(),
+                        comment, lyrics);
+                //m4a 一律先用 ffmpeg 重写：jaudiotagger 2.0.3 的 Mp4TagWriter 会先把整份文件复制到同目录
+                //临时文件、再在临时文件上重建盒子树校验。200MB 的歌要白复制一遍，而且它只认最标准的
+                //moov+mdat 布局，稍有不符（Apple 拉回来的分片 m4a、moov 在尾部、多 mdat）就报
+                //"Unable to determine start of audio in file"，标签写不进去还留下几个残缺 .tmp。
+                //ffmpeg 是一次流式重建，同样的文件既能写标签又能顺手把容器修标准。
+                ffmpeg = Mp4TagFallback.ffmpegPath();
+                if (ffmpeg != null) {
+                    ffmpegTried = true;
+                    if (Mp4TagFallback.rewrite(file, meta, image, ffmpeg)) {
+                        Mp4TagFallback.deleteStaleTagTemp(file);
                         return null;
                     }
-                    ImgUtil.write(bufferedImage, image);
-                    Artwork firstArtwork = Artwork.createArtworkFromFile(image);
-                    tag.setField(firstArtwork);
-                } catch (Exception e) {
-                    try {
-                        Artwork firstArtwork = Artwork.createArtworkFromFile(image);
-                        tag.setField(firstArtwork);
-                    }  catch (Exception fex) {
-                        BufferedImage bufferedImage = ImageIOUtils.read(image);
-                        if (bufferedImage == null){
-                            return null;
-                        }
-                        ImgUtil.write(bufferedImage, image);
-                        Artwork firstArtwork = Artwork.createArtworkFromFile(image);
-                        tag.setField(firstArtwork);
-                    }catch (Error exc) {
-                        System.out.println("Caught an error: " + exc.getMessage());
+                    log.warn("ffmpeg 写标签失败，退回标签库再试一次：{}", file.getName());
+                } else {
+                    //没有 ffmpeg 时，大 m4a 交回标签库只会白复制一遍（200MB 实测 4s 起步，还留下残缺 .tmp），
+                    //小文件代价低才值得一试
+                    if (file.length() > 30L * 1024 * 1024) {
+                        log.warn("没有可用的 ffmpeg，{} 是 {}MB 的 m4a，跳过写标签（音频保留）；"
+                                        + "需要写标签请用 -Dffmpeg.path=/path/to/ffmpeg 指定可执行文件",
+                                file.getName(), file.length() / 1024 / 1024);
+                        Mp4TagFallback.deleteStaleTagTemp(file);
+                        return null;
                     }
-                }
-            }
-            tag.setField(FieldKey.TITLE, title.trim());
-            tag.setField(FieldKey.ALBUM, albumName.trim());
-            tag.setField(FieldKey.ARTIST, artists.trim());
-            tag.setField(FieldKey.COMMENT, comment.trim());
-            tag.setField(FieldKey.ALBUM_ARTIST, mainArtist.trim());
-            tag.setField(FieldKey.YEAR, albumYear);
-            if (StringUtils.isNotBlank(tags)){
-                tag.setField(FieldKey.GENRE,tags);
-            }
-            if (cd!=null&&cd!=0){
-                tag.setField(FieldKey.DISC_NO,cd.toString());
-            }
-            if (track!=null&&track!=0){
-                tag.setField(FieldKey.TRACK,track.toString());
-            }
-            if (StringUtils.isNotEmpty(lyrics)) {
-                try {
-                    tag.setField(FieldKey.LYRICS, lyrics);
-                } catch (KeyNotFoundException e) {
-                    throw new RuntimeException(e);
-                } catch (FieldDataInvalidException e) {
-                    throw new RuntimeException(e);
+                    log.warn("没有可用的 ffmpeg，{} 退回标签库（小文件，失败代价低）", file.getName());
                 }
             }
 
-            af.setTag(tag);
-//            af.commit();
-//            AudioFileIO.write(af);
+            //按后缀自动选 reader：m4a/mp4 走 Mp4FileReader，flac 走 FlacFileReader，ogg 走 OggFileReader
+            synchronized (TAG_LOCK) {
+                AudioFile af = AudioFileIO.read(file);
+                Tag tag = ensureTag(af, suffix);
 
+                if (image != null && image.exists()) {
+                    setArtwork(tag, image);
+                }
+                setIfNotBlank(tag, FieldKey.TITLE, title);
+                setIfNotBlank(tag, FieldKey.ALBUM, albumName);
+                setIfNotBlank(tag, FieldKey.ARTIST, artists);
+                setIfNotBlank(tag, FieldKey.COMMENT, comment);
+                setIfNotBlank(tag, FieldKey.ALBUM_ARTIST, mainArtist);
+                setIfNotBlank(tag, FieldKey.YEAR, albumYear);
+                setIfNotBlank(tag, FieldKey.GENRE, tags);
+                if (cd != null && cd != 0) {
+                    setIfNotBlank(tag, FieldKey.DISC_NO, cd.toString());
+                }
+                if (track != null && track != 0) {
+                    setIfNotBlank(tag, FieldKey.TRACK, track.toString());
+                }
+                setIfNotBlank(tag, FieldKey.LYRICS, lyrics);
 
-            if (s.contains("flac")){
-                FlacFileWriter flacFileWriter = new FlacFileWriter();
-                flacFileWriter.write(af);
-            }else if (s.contains("ogg")){
-                OggFileWriter oggFileWriter = new OggFileWriter();
-                oggFileWriter.write(af);
-
-            }else {
-                MP3FileWriter mp3FileWriter = new MP3FileWriter();
-                mp3FileWriter.write(af);
+                af.setTag(tag);
+                //writer 同样按后缀分发：m4a → Mp4FileWriter，flac → FlacFileWriter
+                AudioFileIO.write(af);
             }
+            if (mp4) {
+                //标签库写完也会留 .tmp，顺手清掉
+                Mp4TagFallback.deleteStaleTagTemp(file);
+            }
+            log.debug("标签写入完成：{}（.{}）", file.getName(), suffix);
             return null;
         } catch (Exception e) {
-            e.printStackTrace();
-            log.error("设置音频标签失败: {}", e.getMessage(), e);
-            throw new RuntimeException("设置音频标签失败: " + file.getAbsolutePath(), e);
+            //标签库写不了不代表歌坏了：m4a 再让 ffmpeg 试一次（前面已经试过就不再重复）
+            if (mp4 && ffmpeg != null && !ffmpegTried) {
+                log.warn("标签库写入失败（{}），改用 ffmpeg 重写容器并写标签：{}，盒子=[{}]",
+                        e.getMessage(), file == null ? "null" : file.getName(),
+                        file == null || !file.exists() ? "文件不存在" : Mp4TagFallback.inspect(file));
+                if (Mp4TagFallback.rewrite(file, meta, image, ffmpeg)) {
+                    return null;
+                }
+            }
+            if (mp4) {
+                //m4a 走完 ffmpeg + 标签库都失败：音频是好的，不往外抛，避免上层把整首歌删掉
+                Mp4TagFallback.deleteStaleTagTemp(file);
+                log.error("m4a 标签写入失败，音频文件保留、跳过标签：{}（{} 字节），盒子=[{}]",
+                        file == null ? "null" : file.getAbsolutePath(),
+                        file == null || !file.exists() ? -1 : file.length(),
+                        file == null || !file.exists() ? "文件不存在" : Mp4TagFallback.inspect(file), e);
+                return null;
+            }
+            log.error("设置音频标签失败: {}（后缀 .{}）", file == null ? "null" : file.getAbsolutePath(), suffix, e);
+            throw new RuntimeException("设置音频标签失败: " + (file == null ? "null" : file.getAbsolutePath()), e);
+        }
+    }
+
+    /**
+     * 是否是 mp4 系容器（标签写入策略跟 mp3/flac 不一样）
+     */
+    private static boolean isMp4Suffix(String suffix) {
+        return "m4a".equals(suffix) || "mp4".equals(suffix) || "m4b".equals(suffix) || "m4p".equals(suffix);
+    }
+
+    /**
+     * 取小写后缀（不含点），取不到返回空串
+     */
+    private static String suffixOf(File file) {
+        String name = file.getName().toLowerCase(Locale.ROOT);
+        int dot = name.lastIndexOf('.');
+        return dot < 0 || dot == name.length() - 1 ? "" : name.substring(dot + 1);
+    }
+
+    /**
+     * 文件没有标签块时按容器建一个空标签
+     * <p>m4a 刚被 ffmpeg 重封装出来时可能连 {@code ilst} 都没有，
+     * 直接 {@code af.getTag()} 拿到的就是 null，后面 setField 必 NPE。</p>
+     */
+    private static Tag ensureTag(AudioFile af, String suffix) {
+        Tag tag = af.getTag();
+        if (tag != null) {
+            return tag;
+        }
+        Tag created;
+        switch (suffix) {
+            case "m4a":
+            case "mp4":
+            case "m4b":
+            case "m4p":
+                created = new Mp4Tag();
+                break;
+            case "flac":
+                created = new FlacTag(VorbisCommentTag.createNewTag(), new ArrayList<MetadataBlockDataPicture>());
+                break;
+            case "ogg":
+            case "oga":
+                created = VorbisCommentTag.createNewTag();
+                break;
+            default:
+                created = new ID3v24Tag();
+                break;
+        }
+        af.setTag(created);
+        return created;
+    }
+
+    /**
+     * 写封面：失败只告警，不影响音频与其它标签
+     */
+    private static void setArtwork(Tag tag, File image) {
+        try {
+            BufferedImage bufferedImage = ImageIOUtils.read(image);
+            if (bufferedImage == null) {
+                log.warn("封面跳过：图片解不出来 {}", image.getAbsolutePath());
+                return;
+            }
+            ImgUtil.write(bufferedImage, image);
+            tag.setField(Artwork.createArtworkFromFile(image));
+        } catch (Exception e) {
+            log.warn("封面写入失败（音频与其它标签继续）：{} - {}", image.getName(), e.getMessage());
+        }
+    }
+
+    /**
+     * 字段为空就不写：mp4 等容器对空值 `setField` 会抛 FieldDataInvalidException
+     */
+    private static void setIfNotBlank(Tag tag, FieldKey key, String value) {
+        if (StringUtils.isBlank(value)) {
+            return;
+        }
+        try {
+            tag.setField(key, value.trim());
+        } catch (Exception e) {
+            log.warn("标签字段写入失败 {}={}：{}", key, value, e.getMessage());
         }
     }
 

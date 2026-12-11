@@ -4,6 +4,7 @@ package com.sqmusicplus.v3.base.enums;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 public enum PlugBrType {
@@ -55,13 +56,26 @@ public enum PlugBrType {
 //    KG_Flac_5000("viper_tape", "flac", 5000,"kg","kgHander","kg_flac_5000"),
 
 
-//    APPLE_MP3_320("320","mp3",320,"apple","appleHander","apple_mp3_320"),
-//    APPLE_AAC_256("3000","aac",256,"apple","appleHander","apple_aac_256"),
-//    APPLE_OGG_257("256","ogg",257,"apple","appleHander","apple_ogg_257"),
-//    APPLE_M4A_258("257","m4a",258,"apple","appleHander","apple_m4a_258"),
-//    APPLE_WAV_1500("1500","wav",1500,"apple","appleHander","apple_wav_1500"),
-//    APPLE_FLAC_2000("2000","flac",2000,"apple","appleHander","apple_flac_2000"),
-//    APPLE_SOURCE_9999("2000","m4a",9999,"apple","appleHander","apple_source_9999"),
+    //apple：一个档位一个类型，和 Apple 官方音质档位一一对应
+    //（value = wrapper/amdl m3u8 里的音频编码器名，m3u8 里 alac 两档同名，靠 init 的 alac 参数区分）
+    //  高效率      HE-AAC ≈64kbps                    -> APPLE_AAC_HE_64
+    //  中档        AAC 128kbps                       -> APPLE_AAC_128
+    //  高品质      AAC 256kbps                       -> APPLE_AAC_256
+    //  Dolby Audio 5.1/7.1 AC-3 640kbps              -> APPLE_AC3_640
+    //  无损        ALAC ≤24bit/48kHz                 -> APPLE_ALAC_2000
+    //  高解析无损  ALAC ≤24bit/192kHz                -> APPLE_ALAC_HIRES_6000
+    //  杜比全景声  E-AC-3 JOC ≈768kbps               -> APPLE_ATMOS_768
+    //  空间音频下混（Atmos 的派生物，普通设备可播）   -> APPLE_AAC_BINAURAL_256 / APPLE_AAC_DOWNMIX_256
+    //ALAC 的 bit 只是档位排序用的名义码率（无损码率随内容浮动，实测 16/44.1 约 975kbps）
+    APPLE_AAC_HE_64("aac-he", "m4a", 64, "apple", "appleMusicHander", "apple_aac_he_64"),
+    APPLE_AAC_128("aac-legacy", "m4a", 128, "apple", "appleMusicHander", "apple_aac_128"),
+    APPLE_AAC_256("aac", "m4a", 256, "apple", "appleMusicHander", "apple_aac_256"),
+    APPLE_AAC_BINAURAL_256("aac-binaural", "m4a", 256, "apple", "appleMusicHander", "apple_aac_binaural_256"),
+    APPLE_AAC_DOWNMIX_256("aac-downmix", "m4a", 256, "apple", "appleMusicHander", "apple_aac_downmix_256"),
+    APPLE_AC3_640("ac3", "m4a", 640, "apple", "appleMusicHander", "apple_ac3_640"),
+    APPLE_ALAC_2000("alac", "m4a", 2000, "apple", "appleMusicHander", "apple_alac_2000"),
+    APPLE_ALAC_HIRES_6000("alac-hires", "m4a", 6000, "apple", "appleMusicHander", "apple_alac_hires_6000"),
+    APPLE_ATMOS_768("atmos", "m4a", 768, "apple", "appleMusicHander", "apple_atmos_768"),
 
     TIDAL_M4A_320("HIGH","mp3",320,"tidal","tidalSearchHander","tidal_m4a_320"),
     TIDAL_FLAC_LOSSLESS("LOSSLESS","flac",1411,"tidal","tidalSearchHander","tidal_flac_lossless"),
@@ -89,6 +103,24 @@ public enum PlugBrType {
 
 
 
+
+    /**
+     * 改造前的老 id → 新档位
+     * <p>前端缓存、历史配置里可能还留着改造前的 id，找不到就会解析成 null（下载直接失败），
+     * 这里做一次映射兜底。</p>
+     * <p><b>注意：</b>{@code apple_aac_320} / {@code apple_aac_binaural_320} 这类旧名是按
+     * 「听感等效 MP3 320kbps」起的展示名，<b>不是码率</b>。Apple Music 从不提供 320kbps 流，
+     * 最高有损档是 AAC-LC 256kbps（清单里 {@code BANDWIDTH=256000}），可下载档位只有
+     * HE-AAC 64 / AAC 128 / AAC 256 三档，再往上就是 ALAC 无损和高解析无损。
+     * 要真 320 只能从 ALAC 无损本地转码出 mp3/aac，不是 Apple 的下发档位。</p>
+     */
+    private static final Map<String, PlugBrType> LEGACY_ID = Map.of(
+            "apple_aac_he_128", APPLE_AAC_HE_64,
+            "apple_aac_legacy_192", APPLE_AAC_128,
+            "apple_aac_320", APPLE_AAC_256,
+            "apple_aac_binaural_320", APPLE_AAC_BINAURAL_256,
+            "apple_aac_downmix_320", APPLE_AAC_DOWNMIX_256,
+            "apple_atmos_4000", APPLE_ATMOS_768);
 
     String value;
     String type;
@@ -134,12 +166,16 @@ public enum PlugBrType {
     }
     //根据id找出枚举
     public static PlugBrType findById(String id) {
+        if (id == null) {
+            return null;
+        }
         for (PlugBrType value : PlugBrType.values()) {
             if (value.getId().equals(id)) {
                 return value;
             }
         }
-        return null;
+        //老 id 兼容：前端缓存、历史配置里可能还是改造前的档位名
+        return LEGACY_ID.get(id);
     }
     //根据plugName和bit找出枚举
     public static PlugBrType findByPlugNameAndBit(String plugName, Integer bit) {
@@ -152,9 +188,14 @@ public enum PlugBrType {
     }
 
 
-//    public static List<PlugBrType> getAppleAllType(){
-//        return List.of(APPLE_MP3_320,APPLE_AAC_256,APPLE_OGG_257,APPLE_M4A_258,APPLE_WAV_1500,APPLE_FLAC_2000,APPLE_SOURCE_9999);
-//    }
+    /**
+     * apple 解析不出音质时的兜底档位
+     * <p>以前返回「全部档位」，结果是 wrapper 一挂、UI 就把 alac/atmos 全部勾上，
+     * 用户以为能下无损，实际下载时降级。这里只给最保守的一档。</p>
+     */
+    public static List<PlugBrType> getAppleFallbackTypes() {
+        return List.of(APPLE_AAC_256);
+    }
 
     /**
      * 根据 type（文件格式如 flac/mp3）和 plugName 找出该类型中 bit 最大的枚举

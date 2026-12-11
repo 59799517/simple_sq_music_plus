@@ -1,0 +1,92 @@
+qishui:
+  # ---------------------------- 插件基础信息 ----------------------------
+  id: qishui-v1
+  name: 汽水音乐
+  version: 1.0.0
+  islogin: true
+
+  # ---------------------------- 基础URL ----------------------------
+  # PC 主接口域名（所有 /luna/** 与 /passport/** 都基于该域名）
+  pcApi: https://api.qishui.com
+  # 分享/H5 域名（分享链接解析用）
+  musicShareHost: https://music.douyin.com
+
+  # ---------------------------- 接口路径（相对 pcApi） ----------------------------
+  # 搜索歌曲（注意：单曲搜索走 /luna/search/track，/luna/pc/search/track 已不可用）
+  searchTrackUrl: /luna/search/track
+  # 搜索聚合（返回 top_results / tracks / artists / albums / playlists 分组）
+  searchMixedUrl: /luna/pc/search/all
+  # 搜索歌手
+  searchArtistUrl: /luna/pc/search/artist
+  # 搜索专辑
+  searchAlbumUrl: /luna/pc/search/album
+  # 搜索歌单
+  searchPlaylistUrl: /luna/pc/search/playlist
+  # 歌曲详情（PC，VIP 播放地址入口）
+  trackDetailUrl: /luna/pc/track_v2
+  # 歌曲详情（H5 SEO，免登录可用，含歌词）
+  h5SeoTrackUrl: /luna/h5/seo_track
+  # 媒体播放器
+  mediaPlayerUrl: /luna/media-player
+  # 当前用户信息
+  meUrl: /luna/pc/me
+  # 当前用户歌单
+  myPlaylistUrl: /luna/pc/me/playlist
+  # 当前用户收藏（混合）
+  myCollectionMixedUrl: /luna/pc/me/collection/mixed
+  # 歌单详情
+  playlistDetailUrl: /luna/playlist/detail
+  # 扫码登录（passport）
+  getQrCodeUrl: /passport/web/get_qrcode/
+  checkQrConnectUrl: /passport/web/check_qrconnect/
+
+  # ---------------------------- PC 请求头 ----------------------------
+  # 注意：不要配置 Accept-Encoding，需交给 OkHttp 自行补全 gzip 才能透明解压
+  userAgent: LunaPC/3.4.0(388267242)
+  backgroundType: foreground
+  isBackgroundReq: "0"
+  isLocalUser: "1"
+
+  # ---------------------------- /luna/pc/** 固定 query ----------------------------
+  aid: "386088"
+  appName: luna_pc
+  region: cn
+  geoRegion: cn
+  osRegion: cn
+  simRegion: ""
+  channel: official
+  buildMode: master
+  networkCarrier: ""
+  ac: wifi
+  tzName: Asia/Shanghai
+  resolution: ""
+  devicePlatform: windows
+  deviceType: Windows
+  osVersion: Windows 10 Education
+  versionName: 3.4.0
+  versionCode: "30040000"
+
+  # ---------------------------- 设备标识（参考 musicdl soda.py 默认值） ----------------------------
+  deviceId: "3753066532709850"
+  iid: "850377327519292"
+  cdid: ""
+
+  # ---------------------------- 加密请求头（参考 musicdl soda.py） ----------------------------
+  # 登录后请求会附加 X-Helios / X-Medusa，用于通过汽水侧风控校验
+  xHelios: SicAACJWDNiSHEX4DSBVXo3+TNXAHXt9Af6CkPaMTmSX1Jcg
+  xMedusa: "GBR+aez8IZPMw6JSzT62GUzbH3GODwMBg7ZESAAAAQk/GduVkAZWRUCTX0SGSLVDDQ/gYOFKM/adGsI29F3FyR/OAoj+AK7fOY1Pe1po0w3w850g3Y0xvZOEl35RaWIynTM+dvmKmsQLoBG2LPT9eoaLqF8pi6MjvRdIJK8PMnnwDYrreh4OQ85zqzZdCFytOf6cXPH4NImgdUgBceuFfUtCN8ZdI3bRTDD28J8OxDK8vsWjdzimSPNTIe6C2EKel/U+PcqXfkbs/ZWCvHyxmqgrLfu5tHAtnXuEbQf6J53G8I6wdY8JQ5wm8+7o37XUiWC8FCB6y+09/aB9q4LTwNEMOlv50fAQg/bT9RgB6+7jF+7RXZyIuNkXAuJb2uZeBSzfJVvw6VITls5AFSOdNu376GqKGm4T6M8V9HzT2L8cW8smYgNG6HJPjd3iVVcv8fjeJeAGolEPMBbBvbAjJCSQAOY6jo/RGbRvOUsDyZgJ6fEp8ncjXIcK6Nw1GSPOv7AXWILqyt5sBpFDvPlpJTqih5TWbmWSEBc52+OPX2DJKknmz4qBPrRdJ7QvtxA5nrLDBjc3doDJa2iv1FE/7nUQoGJ5njCFw2BYfT9LE3kxDVUtWzmYLtxzkFGpuhGdAuRYSSC2LiCgbGcaqIkDrUpa2yaVZNimFJi3s08+OCUllT5aQQIh/mv02EEXGXi1IV7UCWqTNEdzjZrat6P2rNQbG0DYXvj3sbTJX8+7mS/c6LD5sWZ4UjKiVo4PMRknYHv3syjwX4VuvF49u/+fHYWtv72Y+buTO0iuGDxIiOk6kNElV895F40J6WpZ59nPpg7Qum8ndQHko5xqtdAXIB/l//3/v+/3//8AAA=="
+
+  # ---------------------------- passport 扫码固定参数 ----------------------------
+  passportJssdkVersion: "2.4.13"
+  passportJssdkType: normal
+  passportIsFromTtaccountSdk: "1"
+  passportNeedLogo: "false"
+  passportNeedShortUrl: "false"
+  passportIsNewLogin: "1"
+  passportIsFrontier: "true"
+
+  # ---------------------------- 其他 ----------------------------
+  # 二维码有效期（秒），兜底 300
+  qrExpireSeconds: 300
+  # 二维码轮询间隔（毫秒）
+  qrPollIntervalMs: 1000

@@ -52,6 +52,9 @@ public class InitV3  implements ApplicationRunner {
     @Autowired
     private QQHander qqHander;
 
+//    @Autowired
+//    private QishuiHander qishuiHander;
+
 
     @Override
     public void run(ApplicationArguments args) throws Exception {
@@ -223,6 +226,21 @@ public class InitV3  implements ApplicationRunner {
         }else {
             log.error("Tidal未开启插件！");
         }
+
+
+//        ------------------------汽水音乐-----------------------------
+//        String qishuiSqConfigvalue = SqConfigCache.getSqConfigValue(SetConfigEnum.PLUG_QISHUI_OPEN);
+//        if (Boolean.valueOf(qishuiSqConfigvalue)) {
+//            HashMap<String, String> qishuiOption = new HashMap<>();
+//            qishuiOption.put("value", "qishui");
+//            qishuiOption.put("label", "汽水音乐");
+//            qishuiOption.put("desc", "支持扫码登录，登录后可用VIP加密音源，未登录走免登录试听直链");
+//            SqConfigCache.addPlugOptions(qishuiOption);
+////            qishuiHander.initPlug();
+//            log.info("汽水音乐插件开启成功！");
+//        } else {
+//            log.error("汽水音乐未开启插件！");
+//        }
 
 
 
