@@ -3,6 +3,7 @@ name: Java CI with Maven and Multi-Arch Release
 on:
   push:
     branches: [ 3.0 ]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -247,7 +248,7 @@ jobs:
   release:
     needs: [build, create-manifest-list]
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/3.0' }}
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/3.0' }}
 
     steps:
       - name: Download Artifact
