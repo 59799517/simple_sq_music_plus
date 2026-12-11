@@ -304,7 +304,9 @@ public class QobuzSearchHander extends SearchHanderAbstract {
         
         album.getMusics().forEach(music -> {
             DownloadInfo downloadInfo = super.musicToDownloadInfo(music, brType, isAudioBook);
-            downloadInfos.add(downloadInfo);
+            if (downloadInfo != null) {
+                downloadInfos.add(downloadInfo);
+            }
         });
         
         return downloadInfos;

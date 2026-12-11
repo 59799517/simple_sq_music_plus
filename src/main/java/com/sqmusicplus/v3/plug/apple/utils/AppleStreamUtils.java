@@ -292,6 +292,11 @@ public final class AppleStreamUtils {
         }
         //无损两档在清单里同名，位深/采样率只写在 init 的 alac magic cookie 里
         fillAlacInfo(plan, init);
+        //wrapper 直接返回单条媒体清单（没有 EXT-X-STREAM-INF/CODECS）时 codec 是空的，
+        //这里从 init 的 esds/dec3 补出编码器，否则 validatePlan 会以"没解析出编码器"拒掉整个下载
+        if (StringUtils.isBlank(plan.getCodec())) {
+            fillCodecFromInit(plan, init);
+        }
         EncryptionInfo info = parseRecipient(init);
         if (info == null) {
             plan.getNotes().add("init 段里没有 tenc（未加密流，或加密信息没写在 init 里），跳过 KID 自检");
@@ -333,6 +338,64 @@ public final class AppleStreamUtils {
         if (hires && "alac".equals(plan.getCodec())) {
             plan.setCodec("alac-hires");
         }
+    }
+
+    /**
+     * 单条媒体清单（wrapper 直出、没有 EXT-X-STREAM-INF/CODECS）时从 init 段补出编码器。
+     * <p>alac 由 {@link #fillAlacInfo} 处理，这里补 AAC / HE-AAC / Atmos：
+     * esds 里的 AudioSpecificConfig 前 5 位 aot，5/29 是 SBR（HE-AAC），其余按 AAC-LC；
+     * dec3 是 E-AC-3（全景声）。只在 codec 为空时填，不覆盖主清单选中的档位。</p>
+     */
+    static void fillCodecFromInit(StreamPlan plan, byte[] init) {
+        if (init == null || init.length == 0 || StringUtils.isNotBlank(plan.getCodec())) {
+            return;
+        }
+        Box esds = findDeep(init, 0, init.length, "esds");
+        if (esds != null) {
+            plan.setCodec(isHeAac(init, esds) ? "aac-he" : "aac");
+        } else if (findDeep(init, 0, init.length, "dec3") != null) {
+            plan.setCodec("atmos");
+        } else if (findDeep(init, 0, init.length, "mp4a") != null
+                || findDeep(init, 0, init.length, "enca") != null) {
+            //有 sample entry 但没有 esds：至少能确定是有损 AAC，采样率未知
+            plan.setCodec("aac");
+        }
+        if (StringUtils.isNotBlank(plan.getCodec())) {
+            plan.getNotes().add("清单没有 CODECS，从 init 补出编码器 " + plan.getCodec());
+        }
+    }
+
+    /**
+     * 从 esds 的 DecoderSpecificInfo(0x05) 里读 AudioSpecificConfig 的 aot：5/29 是 SBR（HE-AAC）。
+     * <p>和 {@code AppleQualityUtils.parseAsc} 同一套「扫 0x05 标签」的取法，这里只判断 aot。</p>
+     */
+    private static boolean isHeAac(byte[] data, Box esds) {
+        int end = Math.min(esds.end(), data.length);
+        //标签后至少要能放下 1 字节长度 + 2 字节 ASC，故 i < end - 2
+        for (int i = Math.max(esds.body(), 0); i < end - 2; i++) {
+            if ((data[i] & 0xFF) != 0x05) {
+                continue;
+            }
+            int p = i + 1;
+            int length = 0;
+            boolean ok = false;
+            //长度是 7bit 变长编码，最多 4 字节
+            for (int n = 0; n < 4 && p < end; n++) {
+                int b = data[p++] & 0xFF;
+                length = (length << 7) | (b & 0x7F);
+                if ((b & 0x80) == 0) {
+                    ok = true;
+                    break;
+                }
+            }
+            if (!ok || length < 2 || p + 1 >= end) {
+                continue;
+            }
+            int asc = ((data[p] & 0xFF) << 8) | (data[p + 1] & 0xFF);
+            int aot = (asc >> 11) & 0x1F;
+            return aot == 5 || aot == 29;
+        }
+        return false;
     }
 
     /**

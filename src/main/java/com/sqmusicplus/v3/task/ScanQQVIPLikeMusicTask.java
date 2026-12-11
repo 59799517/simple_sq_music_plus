@@ -433,6 +433,9 @@ public class ScanQQVIPLikeMusicTask {
                     }
 
                     DownloadInfo downloadInfo = qQvipHander.musicToDownloadInfo(music, brType, DbBooleanConvert.NO.getBooleanValue());
+                    if (downloadInfo == null) {
+                        return;
+                    }
                     downloadInfos.add(downloadInfo);
                     SqSync sqSync = new SqSync();
                     sqSync.setMusicId(id.toString());

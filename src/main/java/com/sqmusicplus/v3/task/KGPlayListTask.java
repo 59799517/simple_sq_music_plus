@@ -135,6 +135,9 @@ public class KGPlayListTask {
 
 
                                 DownloadInfo downloadInfo = kgHander.musicToDownloadInfo(music, brType, DbBooleanConvert.NO.getBooleanValue());
+                                if (downloadInfo == null) {
+                                    continue;
+                                }
                                 downloadInfos.add(downloadInfo);
                                 SqSync sqSync = new SqSync();
                                 sqSync.setMusicId(song.getHash());

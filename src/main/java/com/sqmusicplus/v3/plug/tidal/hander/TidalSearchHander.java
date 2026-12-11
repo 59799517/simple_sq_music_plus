@@ -1015,7 +1015,9 @@ public class TidalSearchHander extends SearchHanderAbstract {
         
         for (Music music : album.getMusics()) {
             DownloadInfo downloadInfo = super.musicToDownloadInfo(music, brType, isAudioBook);
-            downloadInfos.add(downloadInfo);
+            if (downloadInfo != null) {
+                downloadInfos.add(downloadInfo);
+            }
         }
         
         return downloadInfos;

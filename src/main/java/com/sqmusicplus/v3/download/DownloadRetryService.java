@@ -168,6 +168,11 @@ public class DownloadRetryService {
 
                 // 8. 创建新的下载记录
                 DownloadInfo newRecord = handler.musicToDownloadInfo(matched, targetBr, false);
+                if (newRecord == null) {
+                    log.warn("插件 {} 中无可用的音质类型，跳过重试", plugName);
+                    triedPlugins.add(plugName);
+                    continue;
+                }
                 newRecord.setDownloadStatus(DownloadStatus.waiting.getValue());
                 // 设置父级下载ID（指向第一次失败的原始记录），所有重试都指向同一个根
                 newRecord.setParentDownloadId(rootId);

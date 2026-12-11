@@ -127,13 +127,24 @@ if [ "$RC" -eq 0 ]; then
   rm -f "$DATA/2fa.txt"
   printf 'ok\n' >"$STATE"
   say "登录成功，token 已落盘"
-  # 服务是启动时读 token 的，重启一次容器才会用上新 token（restart 策略负责拉起；设为 0 可关闭）
+  # 主路径：写标记文件通知 compose 的 supervisor 重载服务（不依赖信号，PID 1 是 supervisor 时最可靠）
+  printf 'reload\n' >"$DATA/service.reload"
+  say "已写 service.reload 标记，supervisor 将在 2 秒内重启服务加载新 token"
+  # 兼容旧 compose（服务本身是 PID 1）：仍发 TERM 尝试；新版 supervisor 注册了 handler 也能收到
   if [ "${WRAPPER_RESTART_ON_SUCCESS:-1}" = "1" ]; then
-    say "重启容器让服务加载新 token（WRAPPER_RESTART_ON_SUCCESS=0 可关闭）"
     sync
-    kill -TERM 1 2>/dev/null
+    # 不吞错误：kill 的失败/权限问题写进 login.log，排查「登录成功但服务没换 token」时有据可查
+    if kill -TERM 1 2>>"$LOG"; then
+      say "已向 PID 1 发 TERM，等待服务退出并加载新 token"
+    else
+      say "kill -TERM 1 失败（退出码 $?）：旧 entrypoint 的服务是 PID 1，信号可能被容器内核拦截；请改用带 supervisor 的 compose entrypoint"
+    fi
     sleep 3
-    kill -KILL 1 2>/dev/null
+    if kill -KILL 1 2>>"$LOG"; then
+      say "已向 PID 1 发 KILL，容器应由 restart 策略拉起"
+    else
+      say "kill -KILL 1 失败（退出码 $?）：PID 1 是容器 init 时内核会忽略信号，本脚本无法重启容器；reload 交给 compose entrypoint 的 supervisor"
+    fi
   fi
 else
   # 登录失败把旧库和旧 token 挪回来，避免当前能用的账号被这次失败拖下水

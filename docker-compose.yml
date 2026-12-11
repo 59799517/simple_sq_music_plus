@@ -86,9 +86,13 @@ services:
       - -c
       - |
         DATA=/app/rootfs/data
-        echo "[wrapper] 登录监听已启动：$$DATA"
+        STATE="$$DATA/login.state"
         KVS="$$DATA/mpl_db/kvs.sqlitedb"
-        [ -f "$$KVS" ] || echo "[wrapper] 卷里没有登录态：启动阶段不登录，请调 /api/plug/apple/login 提交账号密码，再在前端输入验证码"
+        RELOAD="$$DATA/service.reload"
+        echo "[wrapper] supervisor 已启动（数据卷 $$DATA）"
+        [ -f "$$KVS" ] || echo "[wrapper] 卷里没有登录态：调 /api/plug/apple/login 提交账号密码，再在前端输入验证码"
+
+        # 登录监听：卷里出现 login.request 就地执行 wrapper-login.sh
         (
           while :; do
             if [ -s "$$DATA/login.request" ] && [ -f "$$DATA/wrapper-login.sh" ]; then
@@ -105,9 +109,72 @@ services:
             sleep 3
           done
         ) &
-        if [ -x /app/entrypoint.sh ]; then exec /app/entrypoint.sh; fi
-        if [ -x ./entrypoint.sh ]; then exec ./entrypoint.sh; fi
-        exec ./wrapper-lite-rootless --base-dir "$$DATA" --host 0.0.0.0 --port 12340
+
+        # 关键：服务必须作为子进程跑，PID 1 留给下面的 supervisor。
+        # 原来 exec 服务 → 服务就是 PID 1 → 容器内核会忽略未注册 handler 的 SIGTERM/SIGKILL，
+        # 所以登录脚本里的 kill -KILL 1 从来没生效，新 token 要手动重启容器才加载。
+        start_service() {
+          (
+            if [ -x /app/entrypoint.sh ]; then exec /app/entrypoint.sh; fi
+            if [ -x ./entrypoint.sh ]; then exec ./entrypoint.sh; fi
+            exec ./wrapper-lite-rootless --base-dir "$$DATA" --host 0.0.0.0 --port 12340
+          ) &
+          SVC_PID=$$!
+          echo "[wrapper] 服务已启动 pid=$$SVC_PID"
+        }
+
+        stop_service() {
+          [ -n "$$SVC_PID" ] || return 0
+          kill -TERM "$$SVC_PID" 2>/dev/null || true
+          sleep 2
+          kill -KILL "$$SVC_PID" 2>/dev/null || true
+          # 官方 entrypoint 可能又 fork 出服务本体，按进程名补一刀（不能用 -f，会匹配到本脚本自己）
+          if command -v pkill >/dev/null 2>&1; then pkill wrapper-lite 2>/dev/null || true; fi
+          wait "$$SVC_PID" 2>/dev/null || true
+        }
+
+        reload_service() {
+          echo "[wrapper] 检测到新登录态，重启服务以加载新 token"
+          rm -f "$$RELOAD"
+          stop_service
+          start_service
+          LAST_STATE=$$(cat "$$STATE" 2>/dev/null || echo none)
+          LAST_INODE=$$(stat -c %i "$$KVS" 2>/dev/null || echo none)
+          echo "[wrapper] 服务已用新 token 重新启动"
+        }
+
+        # 登录脚本成功时会 kill -TERM 1；PID 1 现在是注册了 handler 的 supervisor，能收到信号。
+        trap 'RELOAD_FLAG=1' TERM
+
+        rm -f "$$RELOAD"
+        LAST_STATE=$$(cat "$$STATE" 2>/dev/null || echo none)
+        LAST_INODE=$$(stat -c %i "$$KVS" 2>/dev/null || echo none)
+        start_service
+
+        # 三重触发：①登录脚本的 TERM 信号 ②脚本写的 service.reload 标记 ③login.state 变成 ok 或 kvs 换库（兼容旧脚本）
+        while :; do
+          if [ "$${RELOAD_FLAG:-0}" = 1 ]; then
+            RELOAD_FLAG=0
+            reload_service
+          else
+            STATE_NOW=$$(cat "$$STATE" 2>/dev/null || echo none)
+            INODE_NOW=$$(stat -c %i "$$KVS" 2>/dev/null || echo none)
+            if [ -f "$$RELOAD" ]; then
+              reload_service
+            elif [ "$$STATE_NOW" = ok ] && { [ "$$LAST_STATE" != ok ] || [ "$$INODE_NOW" != "$$LAST_INODE" ]; }; then
+              reload_service
+            else
+              LAST_STATE="$$STATE_NOW"
+              LAST_INODE="$$INODE_NOW"
+            fi
+          fi
+          # 服务异常退出也自动拉起
+          if ! kill -0 "$$SVC_PID" 2>/dev/null; then
+            echo "[wrapper] 服务进程意外退出，自动拉起"
+            start_service
+          fi
+          sleep 2
+        done
       - --
     environment:
       USERNAME: ${APPLE_USERNAME:-sqmusic}

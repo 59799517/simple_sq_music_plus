@@ -543,7 +543,9 @@ public class NKwSearchHander extends SearchHanderAbstract {
         ArrayList<DownloadInfo> downloadInfos = new ArrayList<>();
         music.forEach(e->{
             DownloadInfo downloadInfo = super.musicToDownloadInfo(e, brType, false);
-            downloadInfos.add(downloadInfo);
+            if (downloadInfo != null) {
+                downloadInfos.add(downloadInfo);
+            }
 
         } );
         return downloadInfos;
@@ -810,7 +812,9 @@ public class NKwSearchHander extends SearchHanderAbstract {
                 music.setMusicArtists(ListUtil.of(md.getArtist().split("&")));
             }
             DownloadInfo downloadInfo = super.musicToDownloadInfo(music, brType, isAudioBook);
-            downloadEntities.add(downloadInfo);
+            if (downloadInfo != null) {
+                downloadEntities.add(downloadInfo);
+            }
         });
         return downloadEntities;
     }

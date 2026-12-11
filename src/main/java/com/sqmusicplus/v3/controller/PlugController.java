@@ -269,16 +269,18 @@ public class PlugController {
      * <p>参数全部从请求体（JSON）取：{@code {"username":"...","password":"...","force":false}}。
      * 账号密码<b>可以完全不传</b>——首次登录传一次就会写进配置表（{@code plug.apple.username} /
      * {@code plug.apple.password}），之后直接空 body 调用就是用库里保存的账号密码登录。</p>
-     * <p><b>已登录时不会重复登录</b>：数据卷里已有登录态时直接返回，不写登录请求，避免重启 / 页面
-     * 刷新时被重复触发、Apple 每次都推 2FA 验证码。换号或强制重登时 body 里带 {@code force=true}。</p>
+     * <p><b>默认每次都强制重新登录</b>：不传 force（或传 true）时无条件写登录请求，即使数据卷里
+     * 已有登录态也会重来一遍。只有确实想复用现有登录态时才显式传 {@code force=false}。</p>
      *
-     * @param body 请求体，可空：{@code username}、{@code password}（不传则用库里保存的）、{@code force}
+     * @param body 请求体，可空：{@code username}、{@code password}（不传则用库里保存的）、{@code force}（默认 true）
      */
     @PostMapping("/apple/login")
     public AjaxResult appleLogin(@RequestBody(required = false) HashMap<String, Object> body) {
         String username = text(body, "username");
         String password = text(body, "password");
-        AppleWrapperLoginResult result = appleMusicHander.login(username, password, isTrue(text(body, "force")));
+        // 默认强制重登：只有显式传 force=false / "0" 才复用已有登录态
+        boolean force = !isFalse(text(body, "force"));
+        AppleWrapperLoginResult result = appleMusicHander.login(username, password, force);
         return result.isOk() ? AjaxResult.success(result.getMessage(), result) : AjaxResult.error(result.getError(), result);
     }
 
@@ -307,6 +309,14 @@ public class PlugController {
      */
     private static boolean isTrue(String value) {
         return value != null && ("true".equalsIgnoreCase(value.trim()) || "1".equals(value.trim()));
+    }
+
+    /**
+     * 宽松解析布尔「否」：只有显式传 false / "false" / "0" 才是 false；没传、传空、传其它值一律算 true。
+     * 用于登录接口默认强制重登——想复用旧登录态必须显式表态。
+     */
+    private static boolean isFalse(String value) {
+        return value != null && ("false".equalsIgnoreCase(value.trim()) || "0".equals(value.trim()));
     }
 
     /**

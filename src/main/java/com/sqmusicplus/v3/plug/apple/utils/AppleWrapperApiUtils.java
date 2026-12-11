@@ -166,7 +166,7 @@ public class AppleWrapperApiUtils {
      * @return 登录状态与下一步动作
      */
     public static AppleWrapperLoginResult login(String username, String password) {
-        return login(username, password, false);
+        return login(username, password, true);
     }
 
     /**

@@ -94,6 +94,9 @@ public class DownloadServiceController {
         }
 
         DownloadInfo downloadInfo = plugHander.musicToDownloadInfo(downloadSongParam, targetBr, false);
+        if (downloadInfo == null) {
+            return AjaxResult.error("该歌曲无可用音质");
+        }
         Boolean add = downloadInfoService.add(downloadInfo);
         if (add){
             return AjaxResult.success("下载成功",downloadInfo);
@@ -186,7 +189,9 @@ public class DownloadServiceController {
                 SearchHanderAbstract plugHander = MusicUtils.getPlugHander(music.getPlugName(), searchHanderAbstractList);
 //                PlugBrType brType = resolveBrByFormat(music.getPlugName(), downlaodParserUrl.getDownloadFormat());
                 DownloadInfo downloadInfo = plugHander.musicToDownloadInfo(music, null, false);
-                downloadInfos.add(downloadInfo);
+                if (downloadInfo != null) {
+                    downloadInfos.add(downloadInfo);
+                }
             }
             Boolean add = downloadInfoService.add(downloadInfos);
             if (add){
@@ -215,7 +220,9 @@ public class DownloadServiceController {
             SearchHanderAbstract plugHander = MusicUtils.getPlugHander(music.getPlugName(), searchHanderAbstractList);
 //            PlugBrType brType = resolveBrByFormat(music.getPlugName(), null);
             DownloadInfo downloadInfo = plugHander.musicToDownloadInfo(music, null, false);
-            downloadInfos.add(downloadInfo);
+            if (downloadInfo != null) {
+                downloadInfos.add(downloadInfo);
+            }
         }
         Boolean add = downloadInfoService.add(downloadInfos);
         if (add){
@@ -252,7 +259,9 @@ public class DownloadServiceController {
                             SearchHanderAbstract plugHander = MusicUtils.getPlugHander(plugSearchMusicResult.getPlugName(), searchHanderAbstractList);
 //                            PlugBrType brType = resolveBrByFormat(plugSearchMusicResult.getPlugName(), param.getDownloadFormat());
                             DownloadInfo downloadInfo = plugHander.musicToDownloadInfo(plugSearchMusicResult, null, false);
-                            downloadInfos.add(downloadInfo);
+                            if (downloadInfo != null) {
+                                downloadInfos.add(downloadInfo);
+                            }
                         }
                         downloadInfoService.add(downloadInfos);
                     } catch (Exception ignored) {
@@ -282,7 +291,9 @@ public class DownloadServiceController {
             SearchHanderAbstract plugHander = MusicUtils.getPlugHander(plugSearchMusicResult.getPlugName(), searchHanderAbstractList);
 //            PlugBrType brType = resolveBrByFormat(plugSearchMusicResult.getPlugName(), null);
             DownloadInfo downloadInfo = plugHander.musicToDownloadInfo(plugSearchMusicResult, null, false);
-            downloadInfos.add(downloadInfo);
+            if (downloadInfo != null) {
+                downloadInfos.add(downloadInfo);
+            }
         }
         Boolean add = downloadInfoService.add(downloadInfos);
         if (add){

@@ -101,20 +101,19 @@ services:
     image: ${WRAPPER_IMAGE:-wrapper-lite:local}
     pull_policy: never
     container_name: wrapper-lite_test
-    # 容器自己跑登录脚本：卷里出现 login.request 就地执行 wrapper-login.sh（登录成功后脚本结束 pid 1，
-    # 由 restart 策略拉起，服务就会加载新 token）。
-    # 不想让容器自己跑就删掉这段 entrypoint，改回手动执行 sh /app/rootfs/data/wrapper-login.sh。
+    # PID 1 是 supervisor：登录脚本成功后写 service.reload / 发 TERM，supervisor 自动重启服务子进程加载新 token。
+    # 登录统一交给监听循环跑 wrapper-login.sh，启动阶段不拆 USERNAME/PASSWORD 交给官方 entrypoint。
     entrypoint:
       - /bin/sh
       - -c
       - |
         DATA=/app/rootfs/data
-        echo "[wrapper] 登录监听已启动：$$DATA"
-        # 登录统一交给下面的监听循环跑 wrapper-login.sh（真机验证过：--login 账号:密码 --code-from-file --base-dir /data）。
-        # 启动阶段不要再自己拆 USERNAME/PASSWORD 交给官方 entrypoint：那条路读验证码的行为没验证过，
-        # 而且会提前把 login.request 删掉，让监听循环拿不到请求。
+        STATE="$$DATA/login.state"
         KVS="$$DATA/mpl_db/kvs.sqlitedb"
-        [ -f "$$KVS" ] || echo "[wrapper] 卷里没有登录态：启动阶段不登录，请调 /api/plug/apple/login 提交账号密码，再在前端输入验证码"
+        RELOAD="$$DATA/service.reload"
+        echo "[wrapper] supervisor 已启动（数据卷 $$DATA）"
+        [ -f "$$KVS" ] || echo "[wrapper] 卷里没有登录态：调 /api/plug/apple/login 提交账号密码，再在前端输入验证码"
+
         (
           while :; do
             if [ -s "$$DATA/login.request" ] && [ -f "$$DATA/wrapper-login.sh" ]; then
@@ -133,9 +132,68 @@ services:
             sleep 3
           done
         ) &
-        if [ -x /app/entrypoint.sh ]; then exec /app/entrypoint.sh; fi
-        if [ -x ./entrypoint.sh ]; then exec ./entrypoint.sh; fi
-        exec ./wrapper-lite-rootless --base-dir "$$DATA" --host 0.0.0.0 --port 12340
+
+        # 服务作为子进程跑，PID 1 留给 supervisor：kill -KILL 1 对 PID 1 无效，原来 exec 服务导致自动重启失效
+        start_service() {
+          (
+            if [ -x /app/entrypoint.sh ]; then exec /app/entrypoint.sh; fi
+            if [ -x ./entrypoint.sh ]; then exec ./entrypoint.sh; fi
+            exec ./wrapper-lite-rootless --base-dir "$$DATA" --host 0.0.0.0 --port 12340
+          ) &
+          SVC_PID=$$!
+          echo "[wrapper] 服务已启动 pid=$$SVC_PID"
+        }
+
+        stop_service() {
+          [ -n "$$SVC_PID" ] || return 0
+          kill -TERM "$$SVC_PID" 2>/dev/null || true
+          sleep 2
+          kill -KILL "$$SVC_PID" 2>/dev/null || true
+          # 官方 entrypoint 可能又 fork 出服务本体，按进程名补一刀（不能用 -f，会匹配到本脚本自己）
+          if command -v pkill >/dev/null 2>&1; then pkill wrapper-lite 2>/dev/null || true; fi
+          wait "$$SVC_PID" 2>/dev/null || true
+        }
+
+        reload_service() {
+          echo "[wrapper] 检测到新登录态，重启服务以加载新 token"
+          rm -f "$$RELOAD"
+          stop_service
+          start_service
+          LAST_STATE=$$(cat "$$STATE" 2>/dev/null || echo none)
+          LAST_INODE=$$(stat -c %i "$$KVS" 2>/dev/null || echo none)
+          echo "[wrapper] 服务已用新 token 重新启动"
+        }
+
+        trap 'RELOAD_FLAG=1' TERM
+
+        rm -f "$$RELOAD"
+        LAST_STATE=$$(cat "$$STATE" 2>/dev/null || echo none)
+        LAST_INODE=$$(stat -c %i "$$KVS" 2>/dev/null || echo none)
+        start_service
+
+        # 三重触发：TERM 信号 / service.reload 标记 / login.state 变 ok 或 kvs 换库（兼容旧脚本）
+        while :; do
+          if [ "$${RELOAD_FLAG:-0}" = 1 ]; then
+            RELOAD_FLAG=0
+            reload_service
+          else
+            STATE_NOW=$$(cat "$$STATE" 2>/dev/null || echo none)
+            INODE_NOW=$$(stat -c %i "$$KVS" 2>/dev/null || echo none)
+            if [ -f "$$RELOAD" ]; then
+              reload_service
+            elif [ "$$STATE_NOW" = ok ] && { [ "$$LAST_STATE" != ok ] || [ "$$INODE_NOW" != "$$LAST_INODE" ]; }; then
+              reload_service
+            else
+              LAST_STATE="$$STATE_NOW"
+              LAST_INODE="$$INODE_NOW"
+            fi
+          fi
+          if ! kill -0 "$$SVC_PID" 2>/dev/null; then
+            echo "[wrapper] 服务进程意外退出，自动拉起"
+            start_service
+          fi
+          sleep 2
+        done
       - --
     environment:
       # 占位值：数据卷里没有 kvs.sqlitedb 时官方 entrypoint 会校验这两项非空。

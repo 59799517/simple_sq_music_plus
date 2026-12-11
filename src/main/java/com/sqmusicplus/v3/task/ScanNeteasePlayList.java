@@ -192,6 +192,9 @@ public class ScanNeteasePlayList {
                 continue;
             }
             DownloadInfo downloadInfo = neteaseHander.musicToDownloadInfo(music, null, false);
+            if (downloadInfo == null) {
+                continue;
+            }
             downloadInfos.add(downloadInfo);
             SqSync sqSync = new SqSync();
             sqSync.setMusicId(music.getId());

@@ -583,6 +583,11 @@ public abstract class SearchHanderAbstract implements SearchHander, Serializable
             }
         }
 
+        if (brType == null) {
+            log.warn("歌曲无可用音质，跳过：{}", music.getMusicName());
+            return null;
+        }
+
         StringJoiner joiner = new StringJoiner(",");
         for (PlugBrType bit : bits) {
             String string = bit.getBit().toString();
@@ -621,6 +626,10 @@ public abstract class SearchHanderAbstract implements SearchHander, Serializable
         List<PlugBrType> bits = music.getBrTypes();
         if (brType==null){
             brType = MusicUtils.getMaxBr(bits);
+        }
+        if (brType == null) {
+            log.warn("歌曲无可用音质，跳过：{}", music.getName());
+            return null;
         }
         StringJoiner joiner = new StringJoiner(",");
         for (PlugBrType bit : bits) {

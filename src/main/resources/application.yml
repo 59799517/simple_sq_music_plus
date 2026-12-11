@@ -75,7 +75,7 @@ logging:
     org.springframework: warn
     org.jaudiotagger: warn
 
-version: 3.2.0
+version: 3.2.1
 webversion: 3.2.0
 
 # JWT 配置

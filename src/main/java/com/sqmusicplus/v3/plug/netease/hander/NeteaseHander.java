@@ -647,7 +647,9 @@ public class NeteaseHander extends SearchHanderAbstract {
                 md.setMusicAlbum(albumName).setMusicArtists(artists);
             }
             DownloadInfo downloadInfo = super.musicToDownloadInfo(md, brType, isAudioBook);
-            downloadInfos.add(downloadInfo);
+            if (downloadInfo != null) {
+                downloadInfos.add(downloadInfo);
+            }
         });
         return downloadInfos;
     }

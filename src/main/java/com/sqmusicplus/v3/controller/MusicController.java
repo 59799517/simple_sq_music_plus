@@ -146,6 +146,9 @@ public class MusicController {
         Music music = plugHander.querySongById(param.getId());
         music.setBits(param.getBrTypes());
         DownloadInfo downloadInfo = plugHander.musicToDownloadInfo(music, brType, false);
+        if (downloadInfo == null) {
+            throw new SQException("该歌曲无可用音质");
+        }
         DownloadUrlResult downloadUrl = plugHander.getDownloadUrl(downloadInfo);
         return AjaxResult.success(downloadUrl);
     }

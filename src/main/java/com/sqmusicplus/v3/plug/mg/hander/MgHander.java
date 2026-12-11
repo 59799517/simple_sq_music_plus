@@ -739,7 +739,9 @@ public class MgHander extends SearchHanderAbstract {
                 md.setMusicAlbum(albumName).setMusicArtists(artists);
             }
             DownloadInfo downloadInfo = super.musicToDownloadInfo(md, brType, isAudioBook);
-            downloadEntities.add(downloadInfo);
+            if (downloadInfo != null) {
+                downloadEntities.add(downloadInfo);
+            }
         });
         return downloadEntities;
     }

@@ -102,6 +102,7 @@ public class AppleStreamUtilsTest {
         testChooseQuality();
         testAlacTierByBandwidth();
         testAlacInfoFromInit();
+        testCodecFromInit();
         testParseMedia();
         testHexKey();
         testPlainStream();
@@ -240,6 +241,66 @@ public class AppleStreamUtilsTest {
         payload[26] = (byte) (sampleRate >>> 8);
         payload[27] = (byte) sampleRate;
         return box("alac", payload);
+    }
+
+    /**
+     * 单媒体清单（无 STREAM-INF/CODECS）时从 init 补编码器：aac / aac-he / atmos / enca
+     * <p>对应真实故障：rphq.aac 这类 AAC 流 codec 一直为空，被 validatePlan 拒掉。</p>
+     */
+    private static void testCodecFromInit() {
+        log.info("\n########## 单媒体清单从 init 补编码器 ##########");
+
+        //AAC-LC：esds 里的 AudioSpecificConfig aot=2
+        AppleStreamUtils.StreamPlan aac = new AppleStreamUtils.StreamPlan();
+        AppleStreamUtils.fillCodecFromInit(aac, aacInit(2));
+        log.info("  AAC-LC init -> codec={}", aac.getCodec());
+        check("AAC-LC 补出 aac", "aac".equals(aac.getCodec()));
+        check("补编码器有 note", aac.getNotes().stream().anyMatch(n -> n.contains("从 init 补出编码器")));
+
+        //HE-AAC：aot=5（SBR）
+        AppleStreamUtils.StreamPlan he = new AppleStreamUtils.StreamPlan();
+        AppleStreamUtils.fillCodecFromInit(he, aacInit(5));
+        log.info("  HE-AAC init -> codec={}", he.getCodec());
+        check("HE-AAC 补出 aac-he", "aac-he".equals(he.getCodec()));
+
+        //Atmos：dec3 盒
+        AppleStreamUtils.StreamPlan atmos = new AppleStreamUtils.StreamPlan();
+        AppleStreamUtils.fillCodecFromInit(atmos, atmosInit());
+        check("dec3 补出 atmos", "atmos".equals(atmos.getCodec()));
+
+        //加密 AAC：只有 enca（esds 缺失时）仍能确定是有损
+        AppleStreamUtils.StreamPlan enca = new AppleStreamUtils.StreamPlan();
+        AppleStreamUtils.fillCodecFromInit(enca, box("enca", new byte[28]));
+        check("enca 补出 aac", "aac".equals(enca.getCodec()));
+
+        //已有 codec 不被覆盖（主清单选中的档位优先）
+        AppleStreamUtils.StreamPlan chosen = new AppleStreamUtils.StreamPlan();
+        chosen.setCodec("alac");
+        AppleStreamUtils.fillCodecFromInit(chosen, aacInit(2));
+        check("不覆盖已有 codec", "alac".equals(chosen.getCodec()));
+
+        //空 init / 无音频盒时保持 null，让 validatePlan 如实报错
+        AppleStreamUtils.StreamPlan empty = new AppleStreamUtils.StreamPlan();
+        AppleStreamUtils.fillCodecFromInit(empty, new byte[]{0, 0, 0, 8, 'f', 't', 'y', 'p'});
+        check("认不出时保持 null", empty.getCodec() == null);
+    }
+
+    /**
+     * 造一个含 esds 的 AAC init：DecoderSpecificInfo(0x05) + 2 字节 AudioSpecificConfig
+     */
+    private static byte[] aacInit(int aot) {
+        //AudioSpecificConfig 两字节：aot(5bit) + freqIndex(4bit) + channel(4bit) + 3bit 填充
+        //位布局是高 15 位，最低 3 位不用，所以左移 13 而非 16 进制直接拼
+        int asc = (aot << 11) | (4 << 7) | (2 << 3); //aot + 44100Hz(freq=4) + 双声道(ch=2)
+        byte[] esdsBody = new byte[]{0, 0, 0, 0, 0x05, 0x02, (byte) (asc >>> 8), (byte) asc};
+        byte[] stsdBody = concat(new byte[]{0, 0, 0, 0, 0, 0, 0, 1}, box("esds", esdsBody));
+        return box("moov", box("trak", box("mdia", box("minf", box("stbl", box("stsd", stsdBody))))));
+    }
+
+    private static byte[] atmosInit() {
+        byte[] dec3Body = new byte[4];
+        byte[] stsdBody = concat(new byte[]{0, 0, 0, 0, 0, 0, 0, 1}, box("dec3", dec3Body));
+        return box("moov", box("trak", box("mdia", box("minf", box("stbl", box("stsd", stsdBody))))));
     }
 
     /**

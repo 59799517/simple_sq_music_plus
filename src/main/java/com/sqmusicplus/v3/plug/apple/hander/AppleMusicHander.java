@@ -261,14 +261,14 @@ public class AppleMusicHander extends SearchHanderAbstract {
     }
 
     /**
-     * 登录（不强制重登）
+     * 登录（默认强制重登：即使已有登录态也重新登录）
      *
      * @param username Apple 账号，可空
      * @param password Apple 密码，可空
      * @return 登录状态与下一步动作
      */
     public AppleWrapperLoginResult login(String username, String password) {
-        return login(username, password, false);
+        return login(username, password, true);
     }
 
     /**
@@ -1378,6 +1378,29 @@ public class AppleMusicHander extends SearchHanderAbstract {
                 StringUtils.defaultString(music.getMusicName()));
     }
 
+    /**
+     * 下载链路补齐歌词：Apple 详情接口不能带 include=lyrics，歌词只能走 {@link #queryLyric(String)}。
+     * 基类只有 music.getMusicLyric() 非空才落 .lrc 并写标签，所以必须在 afterAudioSaved 之前补上。
+     * 取不到（没配 mediaUserToken / 无歌词权限 / 该曲无歌词）只记日志，不打断下载。
+     */
+    private void fillLyricForDownload(Music music) {
+        if (music == null || StringUtils.isNotBlank(music.getMusicLyric())) {
+            return;
+        }
+        try {
+            String lyric = queryLyric(music.getId());
+            if (StringUtils.isNotBlank(lyric)) {
+                music.setMusicLyric(lyric);
+                AppleDownloadTrace.info("歌词补齐成功：{}（{} 字符）", music.getMusicName(), lyric.length());
+            } else {
+                AppleDownloadTrace.info("歌词为空：{}（未配置 mediaUserToken / 无歌词权限 / 该曲无歌词，不影响下载）",
+                        music.getMusicName());
+            }
+        } catch (Exception e) {
+            log.warn("apple 歌词补齐失败（不影响下载）：{} - {}", music.getMusicName(), e.getMessage(), e);
+        }
+    }
+
     // ---------------------------------------------------------------- 下载
 
     /**
@@ -1563,6 +1586,9 @@ public class AppleMusicHander extends SearchHanderAbstract {
                 AppleDownloadTrace.stage("准备落盘路径与元数据");
                 long prepareStart = System.nanoTime();
                 DownloadTarget target = prepareDownloadTarget(downloadInfo, searchHander);
+                //Apple 详情接口不能带 include=lyrics（会 400），歌词走独立接口取；
+                //下载链路在这里补一次，否则基类 extracted() 看不到歌词，不会落 .lrc、标签里也没歌词
+                fillLyricForDownload(target.getMusic());
                 File m4a = target.getFile();
                 AppleDownloadTrace.mark("路径/元数据准备", prepareStart);
                 AppleDownloadTrace.info("目标文件：{}（已存在={}，{} 字节）", m4a.getAbsolutePath(), m4a.exists(),
@@ -1852,7 +1878,9 @@ public class AppleMusicHander extends SearchHanderAbstract {
                 md.setMusicAlbum(albumName).setMusicArtists(artists);
             }
             DownloadInfo downloadInfo = super.musicToDownloadInfo(md, brType, isAudioBook);
-            downloadEntities.add(downloadInfo);
+            if (downloadInfo != null) {
+                downloadEntities.add(downloadInfo);
+            }
         });
         return downloadEntities;
     }
