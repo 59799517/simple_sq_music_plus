@@ -1,0 +1,130 @@
+version: '3.8'
+
+services:
+  sqmusic_main:
+    image: registry.cn-hangzhou.aliyuncs.com/sqdockler/simple_sq_music_plus:latest
+    container_name: sqmusic_main
+    environment:
+      - DB_IP=mysql
+      - DB_PORT=3306
+      - DB_NAME=sqmusicv3
+      - DB_USERNAME=root
+      - DB_PASSWORD=sqmusicv3password
+      - APPLE_WRAPPER_URL=http://wrapper-lite:12340
+      - APPLE_WRAPPER_DATA_DIR=/wrapper-data
+      - TZ=${TZ:-Asia/Shanghai}
+    volumes:
+      - ./music:/music
+      # wrapper-lite 登录态卷（2fa.txt / kvs.sqlitedb），与 wrapper-lite 服务的 ./wrapper-data 是同一个目录
+      - ./wrapper-data:/wrapper-data
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - sq-app-network
+    expose:
+      - "8099"
+    restart: always
+
+  sqmusic_web:
+    image: registry.cn-hangzhou.aliyuncs.com/sqdockler/simple_sq_music_plus_web:latest
+    container_name: sqmusic_web
+    ports:
+      - "8096:80"
+    networks:
+      - sq-app-network
+    depends_on:
+      - sqmusic_main
+    restart: always
+
+  mysql:
+    image: mysql:5.7
+    container_name: sqmusic_mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: sqmusicv3password
+      MYSQL_DATABASE: sqmusicv3
+      # 允许 root 从任意主机连接（sqmusic_main 等容器走的是容器 IP）
+      MYSQL_ROOT_HOST: "%"
+    volumes:
+      - ./mysql_data:/var/lib/mysql
+    ports:
+      - "3306:3306"
+    networks:
+      - sq-app-network
+    healthcheck:
+      # 走 TCP（127.0.0.1）而不是 socket：初始化阶段的临时 mysqld 只监听 socket
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: always
+  kugoumusicapi:
+    image: ${KUGOU_IMAGE:-registry.cn-hangzhou.aliyuncs.com/sqdockler/kugoumusicapi:v1.6.2}
+    container_name: sqmusic_kugou_api
+    ports:
+      - "3000:3000"
+    networks:
+      - sq-app-network
+    restart: unless-stopped
+    environment:
+      PLATFORM: lite
+
+  neteasecloudmusicapi:
+    image: registry.cn-hangzhou.aliyuncs.com/sqdockler/netease_cloud_music_api:v4.32.0
+    container_name: sqmusic_netease_api
+    ports:
+      - "3001:3000"
+    networks:
+      - sq-app-network
+    restart: unless-stopped
+
+  wrapper-lite:
+    image: registry.cn-hangzhou.aliyuncs.com/sqdockler/wrapper-lite:v2612120
+    container_name: wrapper-lite
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        DATA=/app/rootfs/data
+        echo "[wrapper] 登录监听已启动：$$DATA"
+        KVS="$$DATA/mpl_db/kvs.sqlitedb"
+        [ -f "$$KVS" ] || echo "[wrapper] 卷里没有登录态：启动阶段不登录，请调 /api/plug/apple/login 提交账号密码，再在前端输入验证码"
+        (
+          while :; do
+            if [ -s "$$DATA/login.request" ] && [ -f "$$DATA/wrapper-login.sh" ]; then
+              tr -d '\r' < "$$DATA/wrapper-login.sh" > "$$DATA/.wrapper-login.sh.lf" 2>/dev/null \
+                && mv -f "$$DATA/.wrapper-login.sh.lf" "$$DATA/wrapper-login.sh"
+              sh "$$DATA/wrapper-login.sh"
+              RC=$$?
+              if [ "$$RC" -ne 0 ] && [ -s "$$DATA/login.request" ]; then
+                mv -f "$$DATA/login.request" "$$DATA/login.request.failed" 2>/dev/null
+                printf 'failed:script-%s\n' "$$RC" > "$$DATA/login.state"
+                echo "[wrapper] 登录脚本执行失败（退出码 $$RC），详见 $$DATA/login.log"
+              fi
+            fi
+            sleep 3
+          done
+        ) &
+        if [ -x /app/entrypoint.sh ]; then exec /app/entrypoint.sh; fi
+        if [ -x ./entrypoint.sh ]; then exec ./entrypoint.sh; fi
+        exec ./wrapper-lite-rootless --base-dir "$$DATA" --host 0.0.0.0 --port 12340
+      - --
+    environment:
+      USERNAME: ${APPLE_USERNAME:-sqmusic}
+      PASSWORD: ${APPLE_PASSWORD:-sqmusic}
+    restart: unless-stopped
+    privileged: true
+    security_opt:
+      - seccomp:unconfined
+    volumes:
+      # 必须和 sqmusic_main 的 ./wrapper-data 是同一个宿主目录
+      - ./wrapper-data:/app/rootfs/data
+    expose:
+      - "12340"
+    networks:
+      - sq-app-network
+
+networks:
+  sq-app-network:
+    name: sq-app-network
+    driver: bridge

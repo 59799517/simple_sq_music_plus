@@ -1,0 +1,130 @@
+version: '3.8'
+
+services:
+  sqmusic_main:
+    image: registry.cn-hangzhou.aliyuncs.com/sqdockler/simple_sq_music_plus:latest
+    container_name: sqmusic_main
+    environment:
+      - DB_IP=mysql
+      - DB_PORT=3306
+      - DB_NAME=sqmusicv3
+      - DB_USERNAME=root
+      - DB_PASSWORD=sqmusicv3password
+      # apple 插件：wrapper-lite 地址与登录态卷路径（数据库配置项 plug.apple.wrapperurl / wrapperdata 优先）
+      - APPLE_WRAPPER_URL=http://wrapper-lite:12340
+      - APPLE_WRAPPER_DATA_DIR=/wrapper-data
+    volumes:
+      - ./music:/music
+      # wrapper-lite 登录态卷（2fa.txt / kvs.sqlitedb），与 wrapper-lite 服务的 ./wrapper-data 是同一个目录
+      - ./wrapper-data:/wrapper-data
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - sq-app-network
+    expose:
+      - "8099"
+    restart: always
+
+  sqmusic_web:
+    image: registry.cn-hangzhou.aliyuncs.com/sqdockler/simple_sq_music_plus_web:latest
+    container_name: sqmusic_web
+    ports:
+      - "8096:80"
+    networks:
+      - sq-app-network
+    depends_on:
+      - sqmusic_main
+    restart: always
+
+  mysql:
+    image: mysql:5.7
+    container_name: sqmusic_mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: sqmusicv3password
+      MYSQL_DATABASE: sqmusicv3
+    volumes:
+      - ./mysql_data:/var/lib/mysql
+    ports:
+      - "3306:3306"
+    networks:
+      - sq-app-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: always
+  kugoumusicapi:
+    build:
+      context: https://github.com/MakcRe/KuGouMusicApi.git
+    container_name: sqmusic_kugou_api
+    ports:
+      - "3000:3000"
+    networks:
+      - sq-app-network
+    restart: unless-stopped
+    environment:
+      PLATFORM: lite
+
+  neteasecloudmusicapi:
+    image: registry.cn-hangzhou.aliyuncs.com/sqdockler/netease_cloud_music_api:v4.32.0
+    container_name: sqmusic_netease_api
+    ports:
+      - "3001:3000"
+    networks:
+      - sq-app-network
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # apple 音乐插件依赖（wrapper-lite）：默认不启动，需要时加 --profile apple
+  #   docker compose --profile apple up -d
+  # 镜像为本地构建产物，不存在时不要启用这个 profile：
+  #   docker build -t wrapper-lite:local <wrapper 源码目录>
+  # 账号密码不写在这里：首次登录靠 wrapper 侧一次性完成，或调 sqmusic 的 /api/plug/apple/login
+  # （账号密码存在数据库 plug.apple.username / plug.apple.password，不落 compose）
+  # ---------------------------------------------------------------------------
+  wrapper-lite:
+    image: wrapper-lite:local
+    # 不去 registry 找同名镜像
+    pull_policy: never
+    container_name: wrapper-lite
+    profiles: ["apple"]
+    restart: unless-stopped
+    # rootless 启动器依赖 user namespaces，容器内需特权，否则报 unshare: Operation not permitted
+    privileged: true
+    security_opt:
+      - seccomp:unconfined
+    volumes:
+      # 登录态（kvs.sqlitedb / ANDROID_ID / 2fa.txt），删了就要重新过 2FA
+      - ./wrapper-data:/app/rootfs/data
+    expose:
+      # 内网互通即可，调试时自己加 ports: "12340:12340"
+      - "12340"
+    networks:
+      - sq-app-network
+
+  # amdl 下载 CLI（一次性任务，不是常驻服务）
+  #    docker compose --profile apple run --rm amdl "<Apple Music 链接>"
+  amdl:
+    image: ${AMDL_IMAGE:-ghcr.io/zhaarey/apple-music-downloader:latest}
+    container_name: amdl
+    profiles: ["apple"]
+    depends_on:
+      - wrapper-lite
+    environment:
+      AMDL_LITE_SERVER: http://wrapper-lite:12340
+      TZ: ${TZ:-Asia/Shanghai}
+    # 与宿主用户一致，避免下载文件变成 root 所有
+    user: "${PUID:-1000}:${PGID:-1001}"
+    stdin_open: true
+    tty: true
+    volumes:
+      # amdl 的工作目录（config.yaml + 下载产物），宿主路径可用 AMDL_DATA_DIR 改
+      - ${AMDL_DATA_DIR:-./amdl-data}:/data
+    networks:
+      - sq-app-network
+
+networks:
+  sq-app-network:
+    driver: bridge
