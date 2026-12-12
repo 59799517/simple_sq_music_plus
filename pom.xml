@@ -19,7 +19,7 @@
         <java.version>21</java.version>
         <jsoup.version>1.23.1</jsoup.version>
         <jave-all-deps.version>3.5.0</jave-all-deps.version>
-        <jaudiotagger.version>2.0.3</jaudiotagger.version>
+        <jaudiotagger.version>3.0.1</jaudiotagger.version>
         <hutool.version>5.8.25</hutool.version>
         <jcommander.version>1.82</jcommander.version>
         <commons.collections.version>3.2.2</commons.collections.version>
@@ -262,7 +262,7 @@
 <!--        </dependency>-->
 <!--        -->
         <dependency>
-            <groupId>org</groupId>
+            <groupId>net.jthink</groupId>
             <artifactId>jaudiotagger</artifactId>
             <version>${jaudiotagger.version}</version>
         </dependency>

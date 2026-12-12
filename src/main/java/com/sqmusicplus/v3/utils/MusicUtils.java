@@ -9,7 +9,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.jaudiotagger.audio.AudioFile;
 import org.jaudiotagger.audio.AudioFileIO;
 import org.jaudiotagger.tag.*;
-import org.jaudiotagger.tag.datatype.Artwork;
+import org.jaudiotagger.tag.images.Artwork;
+import org.jaudiotagger.tag.images.ArtworkFactory;
 import org.jaudiotagger.tag.flac.FlacTag;
 import org.jaudiotagger.audio.flac.metadatablock.MetadataBlockDataPicture;
 import org.jaudiotagger.tag.id3.ID3v24Tag;
@@ -79,6 +80,20 @@ public class MusicUtils {
      * 标签库不是线程安全的，读写放同一把锁里串行；ffmpeg 是独立进程、各写各的文件，不占这把锁
      */
     private static final Object TAG_LOCK = new Object();
+
+    /**
+     * jaudiotagger 3.x 默认 {@code preserveFileIdentity=true}：写完标签不是把临时文件 rename 覆盖原文件，
+     * 而是把临时文件内容再整份拷回原文件（多一遍读+写）。这里关掉、回到 2.x 的"tmp → rename"语义，
+     * FLAC 大文件少一次全量拷贝。
+     * <p>副作用：文件 inode 会变（属主/权限随新文件走）。原来 2.0.3 就是 rename，属于恢复旧行为；
+     * 若以后要求保留原文件 inode（例如依赖硬链接/审计），把这一行删掉即可。</p>
+     */
+    static {
+        TagOptionSingleton.getInstance().setPreserveFileIdentity(false);
+        //3.x 的 FlacInfoReader 每个 metadata block 打一条 JUL INFO（Spring Boot 会把 JUL 桥到 SLF4J），
+        //一首歌刷 3~5 行，压到 WARNING：真异常仍然能看到
+        java.util.logging.Logger.getLogger("org.jaudiotagger").setLevel(java.util.logging.Level.WARNING);
+    }
 
     public static MultimediaInfo setMediaFileInfo
             (File file,
@@ -150,6 +165,9 @@ public class MusicUtils {
             }
 
             //按后缀自动选 reader：m4a/mp4 走 Mp4FileReader，flac 走 FlacFileReader，ogg 走 OggFileReader
+            //耗时统计放在锁外面：包含排队时间，能反映批量下载时标签写入的真实拖尾
+            long tagStart = System.currentTimeMillis();
+            long fileSize = file.length();
             synchronized (TAG_LOCK) {
                 AudioFile af = AudioFileIO.read(file);
                 Tag tag = ensureTag(af, suffix);
@@ -180,7 +198,15 @@ public class MusicUtils {
                 //标签库写完也会留 .tmp，顺手清掉
                 Mp4TagFallback.deleteStaleTagTemp(file);
             }
-            log.debug("标签写入完成：{}（.{}）", file.getName(), suffix);
+            //正常的 MP3/小 OGG 是毫秒级，不刷屏；FLAC 整份复制会到秒级，打 info 便于线上观察
+            long tagCost = System.currentTimeMillis() - tagStart;
+            if (tagCost >= 1000) {
+                log.info("标签写入完成（含排队 {}ms）：{}（.{}，{}MB）", tagCost, file.getName(), suffix,
+                        String.format("%.1f", fileSize / 1024.0 / 1024.0));
+            } else {
+                log.debug("标签写入完成：{}（.{}，{}KB，耗时 {}ms）", file.getName(), suffix,
+                        fileSize / 1024, tagCost);
+            }
             return null;
         } catch (Exception e) {
             //标签库写不了不代表歌坏了：m4a 再让 ffmpeg 试一次（前面已经试过就不再重复）
@@ -266,7 +292,7 @@ public class MusicUtils {
                 return;
             }
             ImgUtil.write(bufferedImage, image);
-            tag.setField(Artwork.createArtworkFromFile(image));
+            tag.setField(ArtworkFactory.createArtworkFromFile(image));
         } catch (Exception e) {
             log.warn("封面写入失败（音频与其它标签继续）：{} - {}", image.getName(), e.getMessage());
         }

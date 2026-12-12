@@ -1,6 +1,6 @@
 
 ### 出现问题先升级到最新版本
-维护着呢在增加新的下载源有点费时间
+新增苹果音乐下载支持
 ### simple_sq_music_plus
 是下载音乐工具，可以当普通的音乐下载工具使用，支持，flac，ape，mp3等格式的下载（根据码率不同）， 下载的歌曲目录结构支持emby 与 subsonic（后续开放） 类的服务，下载文件支持文件标签识别，歌词下载。
 ```js
@@ -105,7 +105,7 @@ docker run -d \
 
 Todo：
 1. ~~页面增加播放页面播放删除~~
-2. 支持苹果音乐（只能做到mp3 暂时不弄了  没无损无意义）
+2. ~~支持苹果音乐~~
 3. ~~增加网易云监听歌单~~
 4. ~~增加指定格式下载~~
 5. ~~增加当前下载速度展示~~
@@ -161,6 +161,7 @@ ${album}/${musicName} - ${artists}  ------------专辑/歌曲名称 - 歌手名�
 感谢：
 1. https://github.com/MakcRe/KuGouMusicApi  酷狗API
 2. https://music.gdstudio.org  网易API下载支持
+3. https://github.com/SyngUp/wrapper 苹果解密内核
 
 
 
