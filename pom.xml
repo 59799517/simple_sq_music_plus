@@ -23,7 +23,7 @@
         <hutool.version>5.8.25</hutool.version>
         <jcommander.version>1.82</jcommander.version>
         <commons.collections.version>3.2.2</commons.collections.version>
-        <javacv.version>1.5.9</javacv.version>
+        <javacv.version>1.5.14</javacv.version>
         <!-- 与 javacv 1.5.9 配套的 javacpp / ffmpeg presets 版本 -->
         <javacpp.version>1.5.9</javacpp.version>
         <ffmpeg.version>6.0-1.5.9</ffmpeg.version>
