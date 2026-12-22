@@ -46,3 +46,12 @@ vue/package-lock.json
 ./.codebuddy/**
 .codebuddy/
 AGENTS.md
+
+### 汽水音乐登录态/测试产物（含 Cookie，禁止提交）###
+qishui-session.txt
+QISHUI_SESSION.md
+qishui-login-qr.png
+
+### 逆向probe 临时脚本目录（不提交、IDEA 不扫描）###
+.tmp-luna/
+**/.tmp-luna/

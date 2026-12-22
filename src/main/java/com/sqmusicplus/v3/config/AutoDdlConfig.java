@@ -40,6 +40,7 @@ public class AutoDdlConfig   extends SimpleDdl {
                 , "db/3.1.28update.sql"
                 , "db/3.1.30update.sql"
                 , "db/3.2.0update.sql"
+                , "db/3.2.3update.sql"
         );
     }
 

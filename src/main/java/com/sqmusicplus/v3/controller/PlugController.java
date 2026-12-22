@@ -13,6 +13,11 @@ import com.sqmusicplus.v3.plug.apple.entity.wrapper.AppleWrapperToken;
 import com.sqmusicplus.v3.plug.apple.hander.AppleMusicHander;
 import com.sqmusicplus.v3.plug.kg.hander.KGHander;
 import com.sqmusicplus.v3.plug.netease.hander.NeteaseHander;
+// import com.sqmusicplus.v3.plug.qishui.entity.QishuiQr;
+// import com.sqmusicplus.v3.plug.qishui.entity.QishuiQrEventResult;
+// import com.sqmusicplus.v3.plug.qishui.entity.QishuiSession;
+// import com.sqmusicplus.v3.plug.qishui.hander.QishuiHander;
+// import com.sqmusicplus.v3.plug.qishui.util.QishuiAppLoginClient;
 import com.sqmusicplus.v3.plug.qq.entity.QQMusicCookieInfo;
 import com.sqmusicplus.v3.plug.qq.entity.QQMusicQr;
 import com.sqmusicplus.v3.plug.qq.hander.QQHander;
@@ -27,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.HashMap;
+import java.util.Map;
 
 /**
  * @Classname PlugController
@@ -47,8 +53,8 @@ public class PlugController {
     private QQHander qqHander;
     @Autowired
     private KGHander kGHander;
-//    @Autowired
-//    private QishuiHander qishuiHander;
+//     @Autowired
+//     private QishuiHander qishuiHander;
     @Autowired
     private AppleMusicHander appleMusicHander;
 
@@ -182,68 +188,236 @@ public class PlugController {
             if (qqMusicCookieInfo != null) {
                 return AjaxResult.success("成功", "刷新成功");
             }
-        return AjaxResult.error("登录信息失效请重新扫码登录！");
+        return AjaxResult.error("登录信息失效，请重新通过短信登录！");
     }
 
-    // ================================ 汽水音乐 ================================
-
-//    /**
-//     * 获取汽水音乐登录二维码（返回 data:image/png;base64,xxx）
+//     // ================================ 汽水音乐 ================================
+// 
+//     // 汽水音乐扫码登录已停用：无法用于下载（Web 扫码 sessionid 调 media_v2 会被拒 1000006），
+//     // 登录统一走短信登录（POST /api/plug/qishui/appLogin/sendCode + /sms，或 /api/config 同款接口）。
+//     //
+//     // /**
+//     //  * 获取汽水音乐登录二维码（返回 data:image/png;base64,xxx）
+//     //  */
+//     // @GetMapping("/qishui/getQrImage")
+//     // public AjaxResult getQishuiQrImage() {
+//     //     if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//     //         return AjaxResult.error("汽水音乐插件未开启");
+//     //     }
+//     //     QishuiQr qr = qishuiHander.getQrImage();
+//     //     if (qr == null) {
+//     //         return AjaxResult.error("汽水音乐扫码登录已停用，请使用短信登录");
+//     //     }
+//     //     return AjaxResult.success("成功", qr.toDataUrl());
+//     // }
+//     //
+//     // /**
+//     //  * 汽水音乐二维码检测
+//     //  */
+//     // @GetMapping("/qishui/checkQrCodeStatus")
+//     // public AjaxResult getQishuiCheckQrCodeStatus() {
+//     //     if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//     //         return AjaxResult.error("汽水音乐插件未开启");
+//     //     }
+//     //     QishuiQrEventResult result = qishuiHander.checkQrCodeStatus();
+//     //     if (result == null || result.getQrCodeLoginEvents() == null) {
+//     //         return AjaxResult.error("失败请稍等或者重新扫码");
+//     //     }
+//     //     return AjaxResult.success(result.getQrCodeLoginEvents().getDescribe(), result.getStatus());
+//     // }
+// 
+//     /**
+//      * 汽水音乐登录状态
+//      */
+//     @GetMapping("/qishui/getLoginStatus")
+//     public AjaxResult getQishuiLoginStatus() {
+//         if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         boolean loginStatus = Boolean.TRUE.equals(qishuiHander.getLoginStatus());
+//         return loginStatus ? AjaxResult.success("成功", "登录有效") : AjaxResult.error("登录已失效，请通过短信登录");
+//     }
+// 
+//     /**
+//      * 刷新汽水音乐登录态与用户信息（Cookie / 会员信息）
+//      * <p>
+//      * 免费VIP与看广告畅听奖励需在手机汽水音乐 App 内看完广告领取；
+//      * 领取完成后调用本接口刷新登录态/用户信息，再调用 {@code /qishui/vipInfo} 查看领取结果。</p>
+//      */
+//     @GetMapping("/qishui/refreshCookie")
+//     public AjaxResult refreshQishuiCookie() {
+//         if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         QishuiSession session = qishuiHander.getUserInfo();
+//         if (session == null) {
+//             return AjaxResult.error("登录信息失效，请重新通过短信登录！");
+//         }
+//         return AjaxResult.success("成功", session);
+//     }
+// 
+//     /**
+//      * 汽水音乐会员状态（正式会员 / 免费VIP日历 / 看广告畅听时长）
+//      * <p>
+//      * 免登录也能返回活动配置与日历；未登录时读不到「当前账号」的领取进度。
+//      * 免费VIP/看广告奖励无法由定时任务自动领取：请先在手机汽水音乐 App 内看广告领取，
+//      * 再调用 {@code /qishui/refreshCookie}（或本接口重新查询）查看最新状态。
+//      * </p>
+//      */
+//     @GetMapping("/qishui/vipInfo")
+//     public AjaxResult getQishuiVipInfo() {
+//         if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         return AjaxResult.success("成功", qishuiHander.queryVipInfo());
+//     }
+// 
+//     /**
+//      * 手动领取当天免费VIP
+//      * <p>
+//      * 已移除：免费VIP奖励必须先完整看完激励视频广告（transaction_id 由广告 SDK 下发且上游核验曝光），
+//      * 服务端无法自动完成；请在手机汽水音乐 App 看广告领取后调用 {@code /qishui/refreshCookie}
+//      * 或 {@code /qishui/vipInfo} 刷新查看。
+//      * </p>
+//      */
+//     /*
+//     @PostMapping("/qishui/applyFreeVip")
+//     public AjaxResult applyQishuiFreeVip() {
+//         if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         return AjaxResult.success("成功", qishuiHander.applyFreeVip());
+//     }
 //     */
-//    @GetMapping("/qishui/getQrImage")
-//    public AjaxResult getQishuiQrImage() {
-//        if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
-//            return AjaxResult.error("汽水音乐插件未开启");
-//        }
-//        QishuiQr qr = qishuiHander.getQrImage();
-//        if (qr == null) {
-//            return AjaxResult.error("获取汽水音乐二维码失败，请稍后重试");
-//        }
-//        return AjaxResult.success("成功", qr.toDataUrl());
-//    }
-//
-//    /**
-//     * 汽水音乐二维码检测
-//     */
-//    @GetMapping("/qishui/checkQrCodeStatus")
-//    public AjaxResult getQishuiCheckQrCodeStatus() {
-//        if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
-//            return AjaxResult.error("汽水音乐插件未开启");
-//        }
-//        QishuiQrEventResult result = qishuiHander.checkQrCodeStatus();
-//        if (result == null || result.getQrCodeLoginEvents() == null) {
-//            return AjaxResult.error("失败请稍等或者重新扫码");
-//        }
-//        return AjaxResult.success(result.getQrCodeLoginEvents().getDescribe(), result.getStatus());
-//    }
-//
-//    /**
-//     * 汽水音乐登录状态
-//     */
-//    @GetMapping("/qishui/getLoginStatus")
-//    public AjaxResult getQishuiLoginStatus() {
-//        if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
-//            return AjaxResult.error("汽水音乐插件未开启");
-//        }
-//        boolean loginStatus = Boolean.TRUE.equals(qishuiHander.getLoginStatus());
-//        return loginStatus ? AjaxResult.success("成功", "登录有效") : AjaxResult.error("登录已失效请重新扫码");
-//    }
-//
-//    /**
-//     * 刷新汽水音乐登录态与用户信息
-//     */
-//    @GetMapping("/qishui/refreshCookie")
-//    public AjaxResult refreshQishuiCookie() {
-//        if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
-//            return AjaxResult.error("汽水音乐插件未开启");
-//        }
-//        QishuiSession session = qishuiHander.getUserInfo();
-//        if (session == null) {
-//            return AjaxResult.error("登录信息失效请重新扫码登录！");
-//        }
-//        return AjaxResult.success("成功", session);
-//    }
-
+// 
+//     /**
+//      * 核销看广告奖励
+//      * <p>
+//      * 只接受广告 SDK 真实回调下发的 {@code transaction_id}（服务端会向广告平台核对曝光），
+//      * 插件不构造、不伪造该值，因此常规使用中这个接口基本用不到。
+//      * </p>
+//      *
+//      * @param body 请求体：{@code {"transaction_id":"..."}}
+//      */
+//     @PostMapping("/qishui/claimAdReward")
+//     public AjaxResult claimQishuiAdReward(@RequestBody(required = false) HashMap<String, Object> body) {
+//         if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         return AjaxResult.success("成功", qishuiHander.claimAdReward(text(body, "transaction_id")));
+//     }
+// 
+//     /**
+//      * 查询广告位素材（仅用于确认当前账号/设备是否有激励视频广告位，PC 端通常为空）
+//      *
+//      * @param slotId 广告位 id，可空
+//      */
+//     @GetMapping("/qishui/mediaAds")
+//     public AjaxResult getQishuiMediaAds(@org.springframework.web.bind.annotation.RequestParam(required = false) String slotId) {
+//         if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         Object ads = qishuiHander.getMediaAds(slotId);
+//         return ads == null ? AjaxResult.error("查询广告位失败（未登录或上游拒绝）") : AjaxResult.success("成功", ads);
+//     }
+// 
+//     /**
+//      * 汽水音乐 App 端登录态（脱机 media_v2 用的 App sessionid 是否就绪）
+//      */
+//     @GetMapping("/qishui/appLogin/status")
+//     public AjaxResult getQishuiAppLoginStatus() {
+//         if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         return AjaxResult.success("成功", qishuiHander.getAppLoginStatus());
+//     }
+// 
+//     /**
+//      * 发送汽水音乐 App 端登录短信验证码（纯请求，不依赖手机/Frida）
+//      *
+//      * @param body 请求体：{@code {"mobile":"138xxxxxxxx"}}
+//      */
+//     @PostMapping("/qishui/appLogin/sendCode")
+//     public AjaxResult sendQishuiAppSmsCode(@RequestBody(required = false) HashMap<String, Object> body) {
+//         if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         QishuiAppLoginClient.LoginResult result = qishuiHander.sendAppSmsCode(text(body, "mobile"));
+//         if (result == null || !result.isSuccess()) {
+//             return AjaxResult.error(appLoginError(result, "发送验证码失败"));
+//         }
+//         return AjaxResult.success("验证码已发送", result);
+//     }
+// 
+//     /**
+//      * 汽水音乐 App 端短信验证码登录（成功后 App sessionid 自动落库，搜索/media_v2 统一可用）
+//      *
+//      * @param body 请求体：{@code {"mobile":"138xxxxxxxx","code":"123456"}}
+//      */
+//     @PostMapping("/qishui/appLogin/sms")
+//     public AjaxResult qishuiAppSmsLogin(@RequestBody(required = false) HashMap<String, Object> body) {
+//         if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         QishuiAppLoginClient.LoginResult result = qishuiHander.appSmsLogin(text(body, "mobile"), text(body, "code"));
+//         if (result == null || !result.isSuccess()) {
+//             return AjaxResult.error(appLoginError(result, "App 端短信登录失败"));
+//         }
+//         return AjaxResult.success("App 端登录成功", result);
+//     }
+// 
+//     /**
+//      * 查询汽水音乐下载通道模式（auto / android / pc）与两套通道就绪状态。
+//      */
+//     @GetMapping("/qishui/downloadMode")
+//     public AjaxResult getQishuiDownloadMode() {
+//         if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         return AjaxResult.success("成功", qishuiHander.getDownloadModeStatus());
+//     }
+// 
+//     /**
+//      * 切换汽水音乐下载通道模式。
+//      * <p>请求体：{@code {"mode":"android"}}（可选值 auto / android / pc，兼容 app / web 别名）。</p>
+//      * <ul>
+//      *     <li>android —— App media_v2 + X-Gorgon，可下 VIP 整曲 / 无损（需短信登录的 App sessionid）</li>
+//      *     <li>pc —— 纯 Web/H5 + Cookie，免手机，免费曲整曲 / VIP 试听</li>
+//      *     <li>auto —— App 优先，失败回落 Web（默认）</li>
+//      * </ul>
+//      */
+//     @PostMapping("/qishui/downloadMode")
+//     public AjaxResult setQishuiDownloadMode(@RequestBody(required = false) HashMap<String, Object> body) {
+//         if (!isPlugOpen(SetConfigEnum.PLUG_QISHUI_OPEN)) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         return AjaxResult.success("下载通道模式已切换", qishuiHander.setDownloadMode(text(body, "mode")));
+//     }
+// 
+//     /**
+//      * 把登录失败结果转成可读提示（含上游 error_code/description 与限流 retry_time）
+//      */
+//     private static String appLoginError(QishuiAppLoginClient.LoginResult result, String prefix) {
+//         if (result == null) {
+//             return prefix;
+//         }
+//         StringBuilder sb = new StringBuilder(prefix);
+//         if (result.getErrorCode() != 0) {
+//             sb.append("（error_code=").append(result.getErrorCode()).append("）");
+//         }
+//         if (result.getDescription() != null && !result.getDescription().isEmpty()) {
+//             sb.append("：").append(result.getDescription());
+//         }
+//         if (result.getRetryTime() > 0) {
+//             sb.append("，请 ").append(result.getRetryTime()).append(" 秒后重试");
+//         }
+//         if (result.getErrorCode() == 7 || result.getDescription() != null
+//                 && (result.getDescription().contains("频繁") || result.getDescription().contains("风控"))) {
+//             sb.append("（触发上游风控限流，建议等待几分钟后换网络/设备重试）");
+//         }
+//         return sb.toString();
+//     }
+// 
     // ================================ apple 音乐（wrapper-lite + 共享数据卷） ================================
 
     /**

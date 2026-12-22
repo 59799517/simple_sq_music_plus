@@ -237,8 +237,8 @@ public class SqConfigCache {
             return SetConfigEnum.PLUG_MG_TAG_SOURCE;
         }else if ("netease".equalsIgnoreCase(plugName)){
             return SetConfigEnum.PLUG_NETEASE_TAG_SOURCE;
-        }else if ("qishui".equalsIgnoreCase(plugName)){
-            return SetConfigEnum.PLUG_QISHUI_TAG_SOURCE;
+//        }else if ("qishui".equalsIgnoreCase(plugName)){ // 汽水音乐暂时屏蔽
+//            return SetConfigEnum.PLUG_QISHUI_TAG_SOURCE;
         }else {
             return SetConfigEnum.PLUG_QQVIP_TAG_SOURCE;
         }

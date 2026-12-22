@@ -30,11 +30,12 @@ public class SyncThreadPoolConfig {
         return Executors.newVirtualThreadPerTaskExecutor();
     }
 
-    @Bean(name = "qishuiQrthreadPoolTaskExecutor")
-    public ExecutorService getQishuiQrAsyncExecutor() {
-        // 使用虚拟线程执行器
-        return Executors.newVirtualThreadPerTaskExecutor();
-    }
+    // 汽水音乐暂时屏蔽
+//    @Bean(name = "qishuiQrthreadPoolTaskExecutor")
+//    public ExecutorService getQishuiQrAsyncExecutor() {
+//        // 使用虚拟线程执行器
+//        return Executors.newVirtualThreadPerTaskExecutor();
+//    }
 //
 //    public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
 //

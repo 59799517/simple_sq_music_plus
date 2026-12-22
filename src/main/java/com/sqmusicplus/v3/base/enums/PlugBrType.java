@@ -83,21 +83,23 @@ public enum PlugBrType {
 
     QOBUZ_MP3_320("320","mp3",320,"qobuz","qobuzSearchHander","qobuz_mp3_320"),
     QOBUZ_FLAC_LOSSLESS("lossless","flac",1411,"qobuz","qobuzSearchHander","qobuz_flac_lossless"),
-    QOBUZ_FLAC_HIRES("hires","flac",2800,"qobuz","qobuzSearchHander","qobuz_flac_hires");
+    QOBUZ_FLAC_HIRES("hires","flac",2800,"qobuz","qobuzSearchHander","qobuz_flac_hires"),
 
-    //汽水音乐（Qishui / 抖音音乐 LunaPC）
-    //档位对齐汽水 track.bit_rates[].quality 实际返回的五种音质：
+    ; // 汽水音乐暂时屏蔽，原 QISHUI_* 档位已注释
+    //汽水音乐（Qishui / 抖音音乐 LunaPC）——暂时屏蔽
+    //档位对齐汽水 track.bit_rates[].quality 实际返回的音质：
     //  medium(标准 约66kbps) / higher(较高 约132kbps) / highest(极高 约260kbps)
     //  lossless(无损 约806kbps) / spatial(空间音频，暂不单独暴露)
     //标准 medium
-//    QISHUI_M4A_128("medium","m4a",128,"qishui","qishuiHander","qishui_m4a_128"),
-//    //较高 higher
-//    QISHUI_M4A_192("higher","m4a",192,"qishui","qishuiHander","qishui_m4a_192"),
-//    //极高 highest
-//    QISHUI_M4A_320("highest","m4a",320,"qishui","qishuiHander","qishui_m4a_320"),
-//    //无损 lossless（需登录VIP）
-//    QISHUI_FLAC_2000("lossless","flac",2000,"qishui","qishuiHander","qishui_flac_2000");
-//
+    // QISHUI_M4A_128("medium","m4a",128,"qishui","qishuiHander","qishui_m4a_128"),
+    //较高 higher
+    // QISHUI_M4A_192("higher","m4a",192,"qishui","qishuiHander","qishui_m4a_192"),
+    //极高 highest
+    // QISHUI_M4A_320("highest","m4a",320,"qishui","qishuiHander","qishui_m4a_320"),
+    //无损 lossless（需登录VIP；免费曲若上游提供 lossless 也可经 media_v2 拿到）
+    // QISHUI_FLAC_2000("lossless","flac",2000,"qishui","qishuiHander","qishui_flac_2000"),
+    //320kbps MP3（官方不下发 mp3 码流：取无损 FLAC 优先，其次最高档 AAC，本地 ffmpeg 转码 320k）
+    // QISHUI_MP3_320("mp3_320","mp3",320,"qishui","qishuiHander","qishui_mp3_320");
 
 
 

@@ -8,7 +8,7 @@ spring:
       enabled: true
   datasource:
     url: jdbc:mysql://${DB_IP:localhost}:${DB_PORT:3306}/${DB_NAME:sqmusicv3}?useUnicode=true&useSSL=false&characterEncoding=utf8&serverTimezone=UTC&rewriteBatchedStatements=true&allowMultiQueries=true
-    driver-class-name: com.mysql.jdbc.Driver
+    driver-class-name: com.mysql.cj.jdbc.Driver
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:root}
     type: com.zaxxer.hikari.HikariDataSource
@@ -32,6 +32,8 @@ spring:
   jackson:
     default-property-inclusion: non_null
   profiles:
+    # 汽水音乐暂时屏蔽（登录无法实现），恢复时把 qishui 加回 active
+    # active: kw,mg,qq,netease,kg,tidal,qishui
     active: kw,mg,qq,netease,kg,tidal
   mvc:
     static-path-pattern: /**
@@ -75,7 +77,7 @@ logging:
     org.springframework: warn
     org.jaudiotagger: warn
 
-version: 3.2.2
+version: 3.2.3
 webversion: 3.2.0
 
 # JWT 配置

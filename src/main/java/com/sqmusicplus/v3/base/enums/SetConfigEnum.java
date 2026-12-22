@@ -330,43 +330,51 @@ public enum SetConfigEnum {
     PLUG_TIDAL_TOKEN("plug.tidal.token","tidal token","plug"),
 
 
-//    ------------------汽水音乐插件配置-----------------
-    /**
-     * 是否开启汽水音乐插件
-     */
-    PLUG_QISHUI_OPEN("plug.qishui.open","是否开启汽水音乐插件","plug"),
-    /**
-     * 汽水音乐登录sessionid
-     */
-    PLUG_QISHUI_SESSIONID("plug.qishui.sessionid","汽水音乐登录sessionid","plug"),
-    /**
-     * 汽水音乐登录Cookie（完整登录态）
-     */
-    PLUG_QISHUI_COOKIE("plug.qishui.cookie","汽水音乐登录Cookie","plug"),
-    /**
-     * 汽水音乐用户信息
-     */
-    PLUG_QISHUI_USER_INFO("plug.qishui.user.info","汽水音乐用户信息","plug"),
-    /**
-     * 汽水音乐二维码信息
-     */
-    PLUG_QISHUI_QRCODE("plug.qishui.qrcode","汽水音乐二维码信息","plug"),
-    /**
-     * 是否开启汽水音乐自动刷新登录信息
-     */
-    PLUG_QISHUI_AUTO_REFRESH_LOGIN("plug.qishui.auto.refresh.login","是否开启汽水音乐自动刷新登录信息","plug"),
-    /**
-     * 是否开启汽水音乐自动下载我喜欢音乐内容
-     */
-    PLUG_QISHUI_SYNC_MY_LIKE_MUSIC("plug.qishui.sync.my.like.music","是否开启汽水音乐自动下载我喜欢音乐内容","plug"),
-    /**
-     * 是否开启汽水音乐自动下载我收藏的歌单内容（监听歌单）
-     */
-    PLUG_QISHUI_SYNC_MY_LIKE_PLAYLIST("plug.qishui.sync.my.like.playlist","是否开启汽水音乐自动下载我收藏的歌单内容","plug"),
-    /**
-     * 歌曲tag标签数据来源
-     */
-    PLUG_QISHUI_TAG_SOURCE("plug.qishui.tag.source","汽水音乐歌曲tag标签数据来源","plug"),
+// //    ------------------汽水音乐插件配置-----------------
+//     /**
+//      * 是否开启汽水音乐插件
+//      */
+//     PLUG_QISHUI_OPEN("plug.qishui.open","是否开启汽水音乐插件","plug"),
+//     /**
+//      * 汽水音乐登录sessionid
+//      */
+//     PLUG_QISHUI_SESSIONID("plug.qishui.sessionid","汽水音乐登录sessionid","plug"),
+//     /**
+//      * Android App 端 sessionid（与 Web sessionid 不通用，media_v2 纯 Java 脱机取链用）
+//      */
+//     PLUG_QISHUI_APP_SESSIONID("plug.qishui.app.sessionid","汽水音乐 App 端登录 sessionid","plug"),
+//     /**
+//      * 汽水音乐登录Cookie（完整登录态）
+//      */
+//     PLUG_QISHUI_COOKIE("plug.qishui.cookie","汽水音乐登录Cookie","plug"),
+//     /**
+//      * 汽水音乐用户信息
+//      */
+//     PLUG_QISHUI_USER_INFO("plug.qishui.user.info","汽水音乐用户信息","plug"),
+//     /**
+//      * 汽水音乐二维码信息
+//      */
+//     PLUG_QISHUI_QRCODE("plug.qishui.qrcode","汽水音乐二维码信息","plug"),
+//     /**
+//      * 是否开启汽水音乐自动刷新登录信息
+//      */
+//     PLUG_QISHUI_AUTO_REFRESH_LOGIN("plug.qishui.auto.refresh.login","是否开启汽水音乐自动刷新登录信息","plug"),
+//     /**
+//      * 是否开启汽水音乐自动下载我喜欢音乐内容
+//      */
+//     PLUG_QISHUI_SYNC_MY_LIKE_MUSIC("plug.qishui.sync.my.like.music","是否开启汽水音乐自动下载我喜欢音乐内容","plug"),
+//     /**
+//      * 是否开启汽水音乐自动下载我收藏的歌单内容（监听歌单）
+//      */
+//     PLUG_QISHUI_SYNC_MY_LIKE_PLAYLIST("plug.qishui.sync.my.like.playlist","是否开启汽水音乐自动下载我收藏的歌单内容","plug"),
+//     /**
+//      * 歌曲tag标签数据来源
+//      */
+//     PLUG_QISHUI_TAG_SOURCE("plug.qishui.tag.source","汽水音乐歌曲tag标签数据来源","plug"),
+//     /**
+//      * 汽水音乐下载通道模式：auto / android / pc
+//      */
+//     PLUG_QISHUI_DOWNLOAD_MODE("plug.qishui.download.mode","汽水音乐下载通道模式（auto/android/pc）","plug"),
 
 
     /**

@@ -4,6 +4,7 @@ import com.sqmusicplus.v3.base.entity.SqConfig;
 import com.sqmusicplus.v3.base.enums.SetConfigEnum;
 import com.sqmusicplus.v3.base.service.SqConfigService;
 import com.sqmusicplus.v3.plug.netease.hander.NeteaseHander;
+// import com.sqmusicplus.v3.plug.qishui.hander.QishuiHander; // 汽水音乐暂时屏蔽
 import com.sqmusicplus.v3.plug.qq.hander.QQHander;
 import com.sqmusicplus.v3.plug.qqvip.QQvipHander;
 import com.sqmusicplus.v3.utils.StringUtils;
@@ -53,7 +54,7 @@ public class InitV3  implements ApplicationRunner {
     private QQHander qqHander;
 
 //    @Autowired
-//    private QishuiHander qishuiHander;
+//    private QishuiHander qishuiHander; // 汽水音乐暂时屏蔽
 
 
     @Override
@@ -228,15 +229,18 @@ public class InitV3  implements ApplicationRunner {
         }
 
 
-//        ------------------------汽水音乐-----------------------------
+//        ------------------------汽水音乐-----------------------------（暂时屏蔽）
 //        String qishuiSqConfigvalue = SqConfigCache.getSqConfigValue(SetConfigEnum.PLUG_QISHUI_OPEN);
 //        if (Boolean.valueOf(qishuiSqConfigvalue)) {
 //            HashMap<String, String> qishuiOption = new HashMap<>();
 //            qishuiOption.put("value", "qishui");
 //            qishuiOption.put("label", "汽水音乐");
-//            qishuiOption.put("desc", "支持扫码登录，登录后可用VIP加密音源，未登录走免登录试听直链");
+//            qishuiOption.put("desc", "支持短信登录（App sessionid），登录后可用VIP加密音源，未登录走免登录试听直链");
 //            SqConfigCache.addPlugOptions(qishuiOption);
-////            qishuiHander.initPlug();
+//            //启动时只做本地状态判断，避免网络异常拖慢启动；登录态可调用 /api/plug/qishui/refreshCookie 刷新
+//            if (!qishuiHander.initPlug()) {
+//                log.error("汽水音乐登录已失效，请重新短信登录（/api/config/qishui/appLogin/sendCode + /sms）！");
+//            }
 //            log.info("汽水音乐插件开启成功！");
 //        } else {
 //            log.error("汽水音乐未开启插件！");

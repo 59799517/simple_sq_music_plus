@@ -15,6 +15,8 @@ import com.sqmusicplus.v3.config.*;
 import com.sqmusicplus.v3.config.exception.SQException;
 import com.sqmusicplus.v3.plug.kg.hander.KGHander;
 import com.sqmusicplus.v3.plug.netease.hander.NeteaseHander;
+// import com.sqmusicplus.v3.plug.qishui.hander.QishuiHander;
+// import com.sqmusicplus.v3.plug.qishui.util.QishuiAppLoginClient;
 import com.sqmusicplus.v3.plug.qq.hander.QQHander;
 import com.sqmusicplus.v3.plug.qqvip.QQvipHander;
 import com.sqmusicplus.v3.utils.StringUtils;
@@ -53,6 +55,8 @@ public class ConfigController {
     private QQHander qqHander;
     @Autowired
     private KGHander kGHander;
+//     @Autowired
+//     private QishuiHander qishuiHander;
     @Value("${version}")
     private String version;
     @Autowired
@@ -264,6 +268,81 @@ public class ConfigController {
     }
 
 
+//     // ================================ 汽水音乐短信登录（唯一登录方式） ================================
+// 
+//     /**
+//      * 发送汽水音乐 App 端登录短信验证码（纯请求，不依赖手机/扫码）
+//      *
+//      * @param body 请求体：{@code {"mobile":"138xxxxxxxx"}}
+//      */
+//     @PostMapping("/qishui/appLogin/sendCode")
+//     public AjaxResult qishuiSendSmsCode(@RequestBody(required = false) HashMap<String, Object> body) {
+//         if (!isQishuiPlugOpen()) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         QishuiAppLoginClient.LoginResult result = qishuiHander.sendAppSmsCode(configText(body, "mobile"));
+//         if (result == null || !result.isSuccess()) {
+//             return AjaxResult.error(qishuiLoginError(result, "发送验证码失败"));
+//         }
+//         return AjaxResult.success("验证码已发送", result);
+//     }
+// 
+//     /**
+//      * 汽水音乐 App 端短信验证码登录（成功后写入 App sessionid，搜索/media_v2 统一使用）
+//      *
+//      * @param body 请求体：{@code {"mobile":"138xxxxxxxx","code":"123456"}}
+//      */
+//     @PostMapping("/qishui/appLogin/sms")
+//     public AjaxResult qishuiSmsLogin(@RequestBody(required = false) HashMap<String, Object> body) {
+//         if (!isQishuiPlugOpen()) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         QishuiAppLoginClient.LoginResult result = qishuiHander.appSmsLogin(
+//                 configText(body, "mobile"), configText(body, "code"));
+//         if (result == null || !result.isSuccess()) {
+//             return AjaxResult.error(qishuiLoginError(result, "短信登录失败"));
+//         }
+//         return AjaxResult.success("短信登录成功", result);
+//     }
+// 
+//     /**
+//      * 查询汽水音乐短信登录状态（App sessionid 是否就绪）
+//      */
+//     @GetMapping("/qishui/appLogin/status")
+//     public AjaxResult qishuiAppLoginStatus() {
+//         if (!isQishuiPlugOpen()) {
+//             return AjaxResult.error("汽水音乐插件未开启");
+//         }
+//         return AjaxResult.success("成功", qishuiHander.getAppLoginStatus());
+//     }
+// 
+//     private boolean isQishuiPlugOpen() {
+//         SqConfig sqConfig = SqConfigCache.getSqConfig(SetConfigEnum.PLUG_QISHUI_OPEN);
+//         return sqConfig != null && DbBooleanConvert.YES.getBooleanValue().toString().equals(sqConfig.getConfigValue());
+//     }
+// 
+//     private static String configText(HashMap<String, Object> body, String key) {
+//         Object value = body == null ? null : body.get(key);
+//         return value == null ? null : String.valueOf(value);
+//     }
+// 
+//     private static String qishuiLoginError(QishuiAppLoginClient.LoginResult result, String prefix) {
+//         if (result == null) {
+//             return prefix;
+//         }
+//         StringBuilder sb = new StringBuilder(prefix);
+//         if (result.getErrorCode() != 0) {
+//             sb.append("（error_code=").append(result.getErrorCode()).append("）");
+//         }
+//         if (result.getDescription() != null && !result.getDescription().isEmpty()) {
+//             sb.append("：").append(result.getDescription());
+//         }
+//         if (result.getRetryTime() > 0) {
+//             sb.append("，请 ").append(result.getRetryTime()).append(" 秒后重试");
+//         }
+//         return sb.toString();
+//     }
+
     /**
      * 特殊修改设置与配置
      *
@@ -347,6 +426,23 @@ public class ConfigController {
                 SqConfigCache.removePlugOptions("kg");
             }
         }
+
+//         //        汽水音乐（开关切换后即时刷新可选插件，不用重启）
+//         if (configKey.equals(SetConfigEnum.PLUG_QISHUI_OPEN.getKey())) {
+//             if (configValue.equals(DbBooleanConvert.YES.getBooleanValue().toString())) {
+//                 HashMap<String, String> qishuiOption = new HashMap<>();
+//                 qishuiOption.put("value", "qishui");
+//                 qishuiOption.put("label", "汽水音乐");
+//                 qishuiOption.put("desc", "支持短信登录，登录后可用VIP加密音源，未登录走免登录直链");
+// 
+//                 SqConfigCache.updatePlugOptions(qishuiOption);
+//                 if (!qishuiHander.initPlug()) {
+//                     log.warn("汽水音乐插件开启，但登录态无效，请通过 /api/config/qishui/appLogin/sendCode + /sms 短信登录");
+//                 }
+//             } else {
+//                 SqConfigCache.removePlugOptions("汽水音乐");
+//             }
+//         }
 
         //网易API地址修改
         if (configKey.equals(SetConfigEnum.PLUG_NETEASE_BASEURL.getKey())) {
