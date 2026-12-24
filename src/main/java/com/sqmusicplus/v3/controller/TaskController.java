@@ -236,8 +236,8 @@ public class TaskController {
         }
         if (downloadInfo.getOperationType().equals("delete")){
             LambdaQueryWrapper<DownloadInfo> downloadInfoLambdaQueryWrapper = new LambdaQueryWrapper<>();
-            // //支持根据下载时间  范围内 删除，重试
-            downloadInfoLambdaQueryWrapper.between(downloadInfo.getDownloadCreateTimeStart()!=null&&downloadInfo.getDownloadCreateTimeEnd()!=null, DownloadInfo::getDownloadUpdateTime, downloadInfo.getDownloadCreateTimeStart() ,downloadInfo.getDownloadCreateTimeEnd());
+            //支持根据下载时间  范围内 删除，重试（创建时间对应 download_time 字段）
+            downloadInfoLambdaQueryWrapper.between(downloadInfo.getDownloadCreateTimeStart()!=null&&downloadInfo.getDownloadCreateTimeEnd()!=null, DownloadInfo::getDownloadTime, downloadInfo.getDownloadCreateTimeStart() ,downloadInfo.getDownloadCreateTimeEnd());
             //支持根据插件名称删除，重试
             downloadInfoLambdaQueryWrapper.eq(StringUtils.isNotBlank(downloadInfo.getDownloadPlugName()), DownloadInfo::getDownloadPlugName, downloadInfo.getDownloadPlugName());
             //支持根据download_br_type删除，重试
@@ -256,8 +256,8 @@ public class TaskController {
             return remove?AjaxResult.success():AjaxResult.error("删除失败！");
         }else if (downloadInfo.getOperationType().equals("rewrite")){
             LambdaUpdateWrapper<DownloadInfo> downloadInfoLambdaUpdateWrapper = new LambdaUpdateWrapper<>();
-            // //支持根据下载时间  范围内 删除，重试
-            downloadInfoLambdaUpdateWrapper.between(downloadInfo.getDownloadCreateTimeStart()!=null&&downloadInfo.getDownloadCreateTimeEnd()!=null, DownloadInfo::getDownloadUpdateTime, downloadInfo.getDownloadCreateTimeStart() ,downloadInfo.getDownloadCreateTimeEnd());
+            //支持根据下载时间  范围内 删除，重试（创建时间对应 download_time 字段）
+            downloadInfoLambdaUpdateWrapper.between(downloadInfo.getDownloadCreateTimeStart()!=null&&downloadInfo.getDownloadCreateTimeEnd()!=null, DownloadInfo::getDownloadTime, downloadInfo.getDownloadCreateTimeStart() ,downloadInfo.getDownloadCreateTimeEnd());
             //支持根据插件名称删除，重试
             downloadInfoLambdaUpdateWrapper.eq(StringUtils.isNotBlank(downloadInfo.getDownloadPlugName()), DownloadInfo::getDownloadPlugName, downloadInfo.getDownloadPlugName());
             //支持根据download_br_type删除，重试

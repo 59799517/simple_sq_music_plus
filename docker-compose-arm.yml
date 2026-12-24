@@ -1,5 +1,9 @@
 version: '3.8'
 
+# ARM 版：除 mysql 外与 docker-compose.yml 保持一致。
+# ARM 无法直接跑官方 mysql:5.7（只有 amd64 镜像），所以 mysql 继续用 arm 版；
+# 另外 kugoumusicapi 的阿里云镜像目前是单架构（amd64）构建的，ARM 上改为本地源码构建。
+
 services:
   sqmusic_main:
     image: registry.cn-hangzhou.aliyuncs.com/sqdockler/simple_sq_music_plus:latest-arm64
@@ -10,8 +14,13 @@ services:
       - DB_NAME=sqmusicv3
       - DB_USERNAME=root
       - DB_PASSWORD=sqmusicv3password
+      - APPLE_WRAPPER_URL=http://wrapper-lite:12340
+      - APPLE_WRAPPER_DATA_DIR=/wrapper-data
+      - TZ=${TZ:-Asia/Shanghai}
     volumes:
       - ./music:/music
+      # wrapper-lite 登录态卷（2fa.txt / kvs.sqlitedb），与 wrapper-lite 服务的 ./wrapper-data 是同一个目录
+      - ./wrapper-data:/wrapper-data
     depends_on:
       mysql:
         condition: service_healthy
@@ -38,6 +47,8 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: sqmusicv3password
       MYSQL_DATABASE: sqmusicv3
+      # 允许 root 从任意主机连接（sqmusic_main 等容器走的是容器 IP）
+      MYSQL_ROOT_HOST: "%"
     volumes:
       - ./mysql_data:/var/lib/mysql
     ports:
@@ -52,6 +63,7 @@ services:
     restart: always
 
   kugoumusicapi:
+    # 阿里云 kugoumusicapi 镜像目前只有 amd64，ARM 上直接源码构建（Node 项目，跨架构无二进制依赖）
     build:
       context: https://github.com/MakcRe/KuGouMusicApi.git
     container_name: sqmusic_kugou_api
@@ -72,6 +84,125 @@ services:
       - sq-app-network
     restart: unless-stopped
 
+  # wrapper-lite（Apple 音乐插件依赖）：镜像与 docker-compose.yml 相同，但上游只有 amd64 镜像，
+  # 所以这里用 profiles 门控 —— 默认 `docker compose up -d` 不会拉取/启动它，不影响其余服务可用性；
+  # ARM 用户需要 Apple 音乐插件时用 `docker compose -f docker-compose-arm.yml --profile apple up -d` 启用
+  # （Docker Desktop / 带 binfmt qemu 的 ARM Linux 会自动模拟运行 amd64 镜像）。
+  wrapper-lite:
+    image: registry.cn-hangzhou.aliyuncs.com/sqdockler/wrapper-lite:v2612120
+    container_name: wrapper-lite
+    profiles: ["apple"]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        DATA=/app/rootfs/data
+        STATE="$$DATA/login.state"
+        KVS="$$DATA/mpl_db/kvs.sqlitedb"
+        RELOAD="$$DATA/service.reload"
+        echo "[wrapper] supervisor 已启动（数据卷 $$DATA）"
+        [ -f "$$KVS" ] || echo "[wrapper] 卷里没有登录态：调 /api/plug/apple/login 提交账号密码，再在前端输入验证码"
+
+        # 登录监听：卷里出现 login.request 就地执行 wrapper-login.sh
+        (
+          while :; do
+            if [ -s "$$DATA/login.request" ] && [ -f "$$DATA/wrapper-login.sh" ]; then
+              tr -d '\r' < "$$DATA/wrapper-login.sh" > "$$DATA/.wrapper-login.sh.lf" 2>/dev/null \
+                && mv -f "$$DATA/.wrapper-login.sh.lf" "$$DATA/wrapper-login.sh"
+              sh "$$DATA/wrapper-login.sh"
+              RC=$$?
+              if [ "$$RC" -ne 0 ] && [ -s "$$DATA/login.request" ]; then
+                mv -f "$$DATA/login.request" "$$DATA/login.request.failed" 2>/dev/null
+                printf 'failed:script-%s\n' "$$RC" > "$$DATA/login.state"
+                echo "[wrapper] 登录脚本执行失败（退出码 $$RC），详见 $$DATA/login.log"
+              fi
+            fi
+            sleep 3
+          done
+        ) &
+
+        # 关键：服务必须作为子进程跑，PID 1 留给下面的 supervisor。
+        # 原来 exec 服务 → 服务就是 PID 1 → 容器内核会忽略未注册 handler 的 SIGTERM/SIGKILL，
+        # 所以登录脚本里的 kill -KILL 1 从来没生效，新 token 要手动重启容器才加载。
+        start_service() {
+          (
+            if [ -x /app/entrypoint.sh ]; then exec /app/entrypoint.sh; fi
+            if [ -x ./entrypoint.sh ]; then exec ./entrypoint.sh; fi
+            exec ./wrapper-lite-rootless --base-dir "$$DATA" --host 0.0.0.0 --port 12340
+          ) &
+          SVC_PID=$$!
+          echo "[wrapper] 服务已启动 pid=$$SVC_PID"
+        }
+
+        stop_service() {
+          [ -n "$$SVC_PID" ] || return 0
+          kill -TERM "$$SVC_PID" 2>/dev/null || true
+          sleep 2
+          kill -KILL "$$SVC_PID" 2>/dev/null || true
+          # 官方 entrypoint 可能又 fork 出服务本体，按进程名补一刀（不能用 -f，会匹配到本脚本自己）
+          if command -v pkill >/dev/null 2>&1; then pkill wrapper-lite 2>/dev/null || true; fi
+          wait "$$SVC_PID" 2>/dev/null || true
+        }
+
+        reload_service() {
+          echo "[wrapper] 检测到新登录态，重启服务以加载新 token"
+          rm -f "$$RELOAD"
+          stop_service
+          start_service
+          LAST_STATE=$$(cat "$$STATE" 2>/dev/null || echo none)
+          LAST_INODE=$$(stat -c %i "$$KVS" 2>/dev/null || echo none)
+          echo "[wrapper] 服务已用新 token 重新启动"
+        }
+
+        # 登录脚本成功时会 kill -TERM 1；PID 1 现在是注册了 handler 的 supervisor，能收到信号。
+        trap 'RELOAD_FLAG=1' TERM
+
+        rm -f "$$RELOAD"
+        LAST_STATE=$$(cat "$$STATE" 2>/dev/null || echo none)
+        LAST_INODE=$$(stat -c %i "$$KVS" 2>/dev/null || echo none)
+        start_service
+
+        # 三重触发：①登录脚本的 TERM 信号 ②脚本写的 service.reload 标记 ③login.state 变成 ok 或 kvs 换库（兼容旧脚本）
+        while :; do
+          if [ "$${RELOAD_FLAG:-0}" = 1 ]; then
+            RELOAD_FLAG=0
+            reload_service
+          else
+            STATE_NOW=$$(cat "$$STATE" 2>/dev/null || echo none)
+            INODE_NOW=$$(stat -c %i "$$KVS" 2>/dev/null || echo none)
+            if [ -f "$$RELOAD" ]; then
+              reload_service
+            elif [ "$$STATE_NOW" = ok ] && { [ "$$LAST_STATE" != ok ] || [ "$$INODE_NOW" != "$$LAST_INODE" ]; }; then
+              reload_service
+            else
+              LAST_STATE="$$STATE_NOW"
+              LAST_INODE="$$INODE_NOW"
+            fi
+          fi
+          # 服务异常退出也自动拉起
+          if ! kill -0 "$$SVC_PID" 2>/dev/null; then
+            echo "[wrapper] 服务进程意外退出，自动拉起"
+            start_service
+          fi
+          sleep 2
+        done
+      - --
+    environment:
+      USERNAME: ${APPLE_USERNAME:-sqmusic}
+      PASSWORD: ${APPLE_PASSWORD:-sqmusic}
+    restart: unless-stopped
+    privileged: true
+    security_opt:
+      - seccomp:unconfined
+    volumes:
+      # 必须和 sqmusic_main 的 ./wrapper-data 是同一个宿主目录
+      - ./wrapper-data:/app/rootfs/data
+    expose:
+      - "12340"
+    networks:
+      - sq-app-network
+
 networks:
   sq-app-network:
+    name: sq-app-network
     driver: bridge

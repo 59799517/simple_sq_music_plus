@@ -2,7 +2,7 @@
 [check_update.sh](check_update.sh)脚本使用说明
 
 
-如果用[docker-compose.yml](../docker-compose-test.yml)执行的则啥都不用改直接运行即可
+如果用[docker-compose.yml](../docker-compose.yml)执行的则啥都不用改直接运行即可
 
 
 如果改了配置文件则需要修改docker-compose.yml文件

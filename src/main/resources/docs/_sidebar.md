@@ -14,3 +14,4 @@
   - [9. 音质类型模块](README.md#_9-音质类型模块-plugbrtype)
   - [10. Tidal 音频分段代理模块](README.md#_10-tidal-音频分段代理模块-tidalsegmentproxycontroller)
   - [11. MCP 说明](README.md#_11-mcp-说明)
+  - [12. Apple 下载/解密联调接口](README.md#_12-apple-下载解密联调接口-applestreamcontroller)
